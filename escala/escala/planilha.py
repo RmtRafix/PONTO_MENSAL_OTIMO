@@ -13,9 +13,15 @@ def bytes_excel(grade, foto, codigo=None):
                 "Ano": foto["ano"],
                 "Mês": foto["mes"],
                 "Balconistas": foto["qtd_balconistas"],
-                "Mínimo": foto["min_simultaneos"],
-                "Mínimo domingo": foto["min_simultaneos_domingo"]
+                "Abertura": foto["min_simultaneos"],
+                "Fechamento": foto["min_fechamento"]
+                if foto.get("min_fechamento") is not None
+                else foto["min_simultaneos"],
+                "Abertura domingo": foto["min_simultaneos_domingo"]
                 if foto["min_simultaneos_domingo"] is not None
+                else "",
+                "Fechamento domingo": foto["min_fechamento_domingo"]
+                if foto.get("min_fechamento_domingo") is not None
                 else "",
                 "Dia de pico": foto["dia_pico"],
                 "Turno de pico": foto["turno_pico"],

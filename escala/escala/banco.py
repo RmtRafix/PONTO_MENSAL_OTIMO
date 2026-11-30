@@ -39,6 +39,11 @@ def conectar():
     conexao = sqlite3.connect(ARQUIVO)
     conexao.row_factory = sqlite3.Row
     conexao.executescript(_SCHEMA)
+    colunas = {linha[1] for linha in conexao.execute("PRAGMA table_info(escalas)")}
+    if "min_fechamento" not in colunas:
+        conexao.execute("ALTER TABLE escalas ADD COLUMN min_fechamento INTEGER")
+    if "min_fechamento_domingo" not in colunas:
+        conexao.execute("ALTER TABLE escalas ADD COLUMN min_fechamento_domingo INTEGER")
     return conexao
 
 
@@ -76,6 +81,8 @@ def salvar_escala(parametros, df_mes, agora=None):
         int(parametros["qtd_balconistas"]),
         int(parametros["min_simultaneos"]),
         parametros["min_simultaneos_domingo"],
+        parametros.get("min_fechamento", parametros["min_simultaneos"]),
+        parametros.get("min_fechamento_domingo"),
         parametros["dia_pico"],
         parametros["turno_pico"],
         grade,
@@ -89,8 +96,9 @@ def salvar_escala(parametros, df_mes, agora=None):
                     INSERT INTO escalas (
                         codigo, criado_em, id_loja, classificacao, ano, mes,
                         qtd_balconistas, min_simultaneos, min_simultaneos_domingo,
+                        min_fechamento, min_fechamento_domingo,
                         dia_pico, turno_pico, grade_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (codigo, *valores),
                 )

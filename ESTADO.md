@@ -2,7 +2,7 @@
 
 Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz hoje, onde cada regra mora e o que ainda não existe. Ao terminar uma mudança, atualize este arquivo no mesmo trabalho.
 
-Atualizado em 26/11/2026.
+Atualizado em 30/11/2026, de manhã.
 
 ## O que é
 
@@ -78,15 +78,21 @@ O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). Faltam os ids 9, 10 e 20
 
 ## Turnos
 
-`calcular_horarios_turnos` monta três janelas de 9h24:
+`calcular_horarios_turnos` monta as janelas de 9h24 do expediente. A quantidade depende da folga entre a abertura e o último horário em que ainda dá para cumprir a jornada:
 
-- T1 começa na abertura.
-- T3 termina no fechamento.
-- T2 começa no meio do caminho entre o início de T1 e o início de T3.
+| Folga até o último início | Turnos |
+|---|---|
+| Cabe em 9h24 | 1, só T1 |
+| Até 3h | 5 |
+| Até 4h30 | 6 |
+| Até 6h | 7 |
+| Acima de 6h | 8 |
 
-Se o expediente é menor ou igual a 9h24, os três horários colapsam na abertura–fechamento. Domingo da ADK é esse caso (08:00–16:20). O modelo então só usa T1 e zera T2 e T3. Ninguém começa antes de abrir nem fica depois de fechar.
+T1 começa na abertura. O último turno termina no fechamento. Os do meio começam de 40 em 40 minutos, ainda de manhã. Se essa folga não comporta o passo de 40 minutos, o passo encolhe para caber. Ninguém começa antes de abrir nem fica depois de fechar.
 
-De segunda a sexta o horário é o mesmo. Sábado e domingo mudam.
+Na ADK, segunda a sexta (06:00–21:00) tem 7 turnos: T1 06:00, T2 06:40, T3 07:20, T4 08:00, T5 08:40, T6 09:20 e T7 11:36–21:00. Sábado tem 5. Domingo 08:00–16:20 cabe em um turno só.
+
+De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é o número de pessoas no T1. O fechamento é o número no último turno do dia. Os do meio não têm piso. No dia que só tem T1, vale a abertura. A preferência de início empurra quem sobra para os turnos da manhã e segura o fechamento nesse número.
 
 ## Dia e turno de pico
 
@@ -119,16 +125,16 @@ Duras:
 - Cada pessoa soma exatamente 5 turnos.
 - No máximo 1 turno por dia.
 - Loja fechada: ninguém trabalha.
-- Dia longo: T1 e T3 têm pelo menos o mínimo simultâneo. T2 não tem piso.
-- Dia curto: só T1 tem o piso. T2 e T3 ficam em zero.
-- Domingo aberto usa o mínimo de domingo, que não pode passar do mínimo de segunda a sábado.
-- O dia de pico tem pelo menos o dobro do mínimo daquele dia e não fica com menos gente que nenhum outro dia. Folga no pico é permitida. Não é obrigatório escalar todo mundo.
+- Dia longo: T1 tem pelo menos a abertura e o último turno tem pelo menos o fechamento. Os do meio não têm piso.
+- Dia curto: só T1 tem a abertura.
+- Domingo aberto tem abertura e fechamento próprios. Nenhum dos dois passa do número de segunda a sábado.
+- O dia de pico tem pelo menos o dobro da abertura daquele dia e não fica com menos gente que nenhum outro dia. Folga no pico é permitida. Não é obrigatório escalar todo mundo.
 
 Objetivo, em `Minimize`:
 
 - Cabeça do dia de pico, peso 1000. Empurra o pico para o menor tamanho que ainda seja o dia mais cheio.
 - Empate com outro dia, peso 10. Prefere o pico estritamente mais cheio.
-- Pessoas no turno de pico, peso −1. Desempate fraco. Por isso o T2 só aparece quando sobra gente nesse dia. Nos outros dias T1 e T3 bastam para a cobertura, e o solver não abre o turno do meio.
+- Pessoas no turno de pico, peso −1. Desempate fraco. Nos outros dias o primeiro e o último turno bastam para a cobertura.
 
 A semanal não tem descanso de 11 horas, não reveza fim de semana e não fixa o turno de segunda a sexta.
 
@@ -136,18 +142,18 @@ A semanal não tem descanso de 11 horas, não reveza fim de semana e não fixa o
 
 Função `gerar_escala_mensal`. Recebe ano e mês. As semanas são de segunda a domingo. Semana cortada pelo começo ou pelo fim do mês não exige os 5 dias. Semana completa exige.
 
-O que a semanal já faz, vale em cada semana do mês: 5x2, cobertura, dia de pico, mínimo de domingo, turno único no dia curto.
+O que a semanal já faz, vale em cada semana do mês: 5x2, abertura, fechamento, dia de pico, piso de domingo, turno único no dia curto.
 
 Só no mês:
 
-1. Descanso de 11 horas, duro. Entre o fim de um turno e o início do próximo dia têm de sobrar 11 horas. Quem sai às 22:00 não entra às 06:00. Na ADK, T3 de um dia de semana seguido de T1 no dia seguinte é proibido. Os pares saem de `pares_sem_descanso`.
+1. Descanso de 11 horas, duro. Entre o fim de um turno e o início do próximo dia têm de sobrar 11 horas. Quem sai às 22:00 não entra às 06:00. Na ADK, o turno que fecha a loja seguido de T1 no dia seguinte é proibido. Os pares saem de `pares_sem_descanso`.
 2. No máximo duas folgas seguidas, duro. Vale cada balconista no mês inteiro, inclusive na virada da semana. Três folgas em dias corridos é proibido. Semana cortada entra nessa conta.
 3. Duas folgas seguidas, preferência. O solver reduz a quantidade desses pares ao mínimo que as regras duras permitem. Não zera se a cobertura impedir. Sábado com domingo só fica junto quando a cobertura exige.
 4. Fim de semana, preferência. Evita a mesma pessoa de folga em dois fins de semana seguidos e tenta revezar. Não trava a escala. Loja fechada no domingo: domingo é folga de todo mundo e a troca fica no sábado. Loja aberta: folga de fim de semana significa sábado e domingo sem trabalho.
 5. 5º dia útil do mês, preferência. Conta só segunda a sexta e pula feriado. O solver reduz a folga nesse dia ao mínimo que as regras duras permitem. Pode zerar se couber. Não é restrição dura.
-6. Mesmo turno de segunda a sexta, preferência, quando o travamento está em semanal. Dentro de cada semana, a pessoa repete T1, T2 ou T3 nos dias úteis em que trabalha. Folga no meio não conta como troca. Sábado e domingo ficam de fora. Se a cobertura ou as 11 horas impedirem, a troca continua possível. Não há escolha de turno por pessoa na tabela.
-7. Turno travado no mês, duro, quando o travamento está em mensal. A pessoa usa um turno só em todos os dias que trabalha, inclusive sábado e domingo. O solver escolhe qual turno. Dia curto só tem T1: quem ficou em T2 ou T3 folga nesse dia. A preferência semanal não entra nesse modo, porque o mês já segura o turno.
-8. Feriado, duro na cobertura e na folga extra. A base está em `feriados.py`: nacionais e, em Belo Horizonte, Corpus Christi, 15 de agosto e 8 de dezembro. Carnaval, cinzas e vésperas não entram. O feriado fica aberto no horário do dia da semana e usa o mínimo de domingo; se a loja não abre domingo, usa o mínimo de segunda a sábado. Quem trabalha pelo menos um feriado do mês faz 4 turnos, e não 5, na 3ª semana. Essa semana é a da terceira segunda-feira do mês até o domingo. Dois feriados no mês dão uma folga extra, não duas. O dia de pico que cai no feriado não puxa gente além dessa cobertura.
+6. Mesmo turno de segunda a sexta, preferência, quando o travamento está em semanal. Dentro de cada semana, a pessoa repete o mesmo turno nos dias úteis em que trabalha. Folga no meio não conta como troca. Sábado e domingo ficam de fora. Se a cobertura, as 11 horas ou a fila da manhã impedirem, a troca continua possível. Não há escolha de turno por pessoa na tabela.
+7. Turno travado no mês, duro, quando o travamento está em mensal. A pessoa usa um turno só em todos os dias que trabalha, inclusive sábado e domingo. O solver escolhe qual turno. Dia curto só tem T1: quem ficou em outro turno folga nesse dia. A preferência semanal não entra nesse modo, porque o mês já segura o turno.
+8. Feriado, duro na abertura, no fechamento e na folga extra. A base está em `feriados.py`: nacionais e, em Belo Horizonte, Corpus Christi, 15 de agosto e 8 de dezembro. Carnaval, cinzas e vésperas não entram. O feriado fica aberto no horário do dia da semana e usa a abertura e o fechamento de domingo; se a loja não abre domingo, usa os de segunda a sábado. Quem trabalha pelo menos um feriado do mês faz 4 turnos, e não 5, na 3ª semana. Essa semana é a da terceira segunda-feira do mês até o domingo. Dois feriados no mês dão uma folga extra, não duas. O dia de pico que cai no feriado não puxa gente além dessa cobertura.
 
 Pesos do `Minimize` mensal, para não inverter a prioridade sem querer:
 
@@ -161,24 +167,37 @@ Pesos do `Minimize` mensal, para não inverter a prioridade sem querer:
 | Cada folga de fim de semana | −30 |
 | Teto de folgas de fim de semana por pessoa | +5 |
 | Pessoas no 5º dia útil | −1500 |
-| Cada turno diferente usado de segunda a sexta | +400, só no travamento semanal |
+| Cada turno diferente usado de segunda a sexta | +20, só no travamento semanal |
+| Cada passo de turno depois do T1 | +1, na preferência de início |
+| Maior fila num turno da manhã, por dia | +25, na preferência de início |
+| Cada pessoa no turno que fecha a loja | +40, na preferência de início |
+
+O peso do turno repetido na semana ficou em 20 para a fila da manhã conseguir se espalhar. Com 400, a pessoa ficava no T1 e os turnos novos não entravam.
 
 O solver mensal tem limite de 30 segundos. Se estourar, a tela pede para gerar de novo.
 
+## Flags e grade editável
+
+A barra lateral da escala mensal lista cada regra dura e cada preferência, todas ligadas por padrão. Desligar uma flag muda a próxima geração e a validação. A abertura e o fechamento não são flag: são os dois números da barra. A célula da grade continua com um turno só: essa trava não desliga, porque a coluna só guarda um valor.
+
+A grade gerada é um editor. Cada dia oferece os turnos daquele expediente e F. Dia de loja fechada fica em F. O nome gravado é o da tabela de cima.
+
+O botão Validar confere a grade que está na tela com as flags marcadas agora. Regra dura quebrada aparece em erro. Preferência fora do combinado aparece em aviso. Salvar grava mesmo assim. Gerar, Validar, Salvar e Exportar ficam na mesma barra.
+
 ## Tela do mês
 
-Uma grade só. Linha = balconista. Coluna = dia 1…N. Célula curta: `T1`, `T2`, `T3` ou `F`. Acima da grade, a tabela da equipe só tem o nome. A sidebar lista o teto de duas folgas seguidas, a preferência de reduzir esse par, os feriados do mês e o travamento da escala. O padrão é semanal. Mensal prende o turno o mês inteiro.
+Uma grade só. Linha = balconista. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe só tem o nome. A sidebar lista as flags, os feriados do mês e o travamento da escala. O padrão é semanal. Mensal prende o turno o mês inteiro.
 
-O cabeçalho tem duas linhas. A de cima é o dia da semana, em `Seg`, `Ter`, `Qua`, `Qui`, `Sex`, `Sáb` e `Dom`. A de baixo é o número do dia. As duas usam a mesma cor: dia de semana azul (`#173989`), sábado azul escuro (`#112B67`), domingo e feriado vermelhos (`#D0261E`), 5º dia útil âmbar (`#FFF0DB`). O horário de cada turno continua na legenda da sidebar, porque a coluna do dia não cabe o texto `06:00 às 15:24`. O nome do feriado aparece ao passar o mouse no dia.
+No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. O horário de cada turno fica na ajuda da coluna e na legenda da sidebar. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”.
 
-T1 em azul bem claro (`#E6F4FB`), T2 em azul claro (`#DCE5F9`), T3 no azul fechado com texto branco, folga em verde (`#DFF2E8`). Uma legenda curta fica embaixo da grade.
+T1 é o azul mais claro. Quanto maior o número, mais escuro o turno, até o azul `#173989`. Folga em verde (`#DFF2E8`).
 
 ## O que não fazer sem combinar
 
 - Não instalar stack nova.
 - Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. A folga extra de quem trabalha no feriado também é dura: 4 turnos na 3ª semana. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal.
 - Não recolocar a escolha de turno por pessoa na tabela. Essa opção foi retirada.
-- Não exigir T2 em todo dia. Ele não cobre abertura nem fechamento, e no domingo curto está desligado de propósito.
+- Não exigir os turnos do meio em todo dia. Eles não cobrem a abertura nem o fechamento, e no dia curto ficam desligados de propósito.
 - Não tratar carnaval, quarta de cinzas nem véspera de Natal ou Ano Novo como feriado. Não dar uma folga extra por feriado: o mês dá uma, para quem trabalhou pelo menos um. Não modelar o intervalo dentro do turno. O nome na grade é só rótulo: o solver continua em `Balconista_1` ….
-- Não apontar o mínimo de domingo acima do mínimo de segunda a sábado. A tela e o `validar_parametros` bloqueiam.
+- Não apontar a abertura nem o fechamento de domingo acima dos de segunda a sábado. A tela e o `validar_parametros` bloqueiam.
 - Não soltar o dia de pico nem o turno de pico. Os dois vêm do datalake e a tela deixa travado.

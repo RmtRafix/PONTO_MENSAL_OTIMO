@@ -121,6 +121,8 @@ foto_registro = {
     "qtd_balconistas": registro["qtd_balconistas"],
     "min_simultaneos": registro["min_simultaneos"],
     "min_simultaneos_domingo": registro["min_simultaneos_domingo"],
+    "min_fechamento": registro.get("min_fechamento"),
+    "min_fechamento_domingo": registro.get("min_fechamento_domingo"),
     "dia_pico": registro["dia_pico"],
     "turno_pico": registro["turno_pico"],
 }

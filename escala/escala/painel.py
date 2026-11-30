@@ -5,7 +5,7 @@ import streamlit as st
 
 from datalake import carregar_bases, montar_referencia
 from feriados import feriados_no_mes
-from modelo import DIAS_SEMANA, decodificar_classificacao, legenda_letras, legenda_turnos, semana_fraca
+from modelo import DIAS_SEMANA, REGRAS, decodificar_classificacao, legenda_letras, legenda_turnos, semana_fraca
 
 
 ID_LOJA_CLASS = {
@@ -22,12 +22,6 @@ MESES = [
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
 ]
 
-OPCOES_TURNO = {
-    "T1 (Abertura)": "T1",
-    "T2 (Intermediário)": "T2",
-    "T3 (Fechamento)": "T3",
-}
-ROTULO_TURNO = {codigo: rotulo for rotulo, codigo in OPCOES_TURNO.items()}
 OPCOES_TRAVA = {
     "Travar escala semanal": "semanal",
     "Travar escala mensal": "mensal",
@@ -44,11 +38,14 @@ def colorir_celula(val):
     if isinstance(val, str):
         if val == "F" or "FOLGA" in val:
             return "background-color: #DFF2E8; color: #05553B"
-        if val == "T1":
-            return "background-color: #E6F4FB; color: #173989"
-        if val == "T2":
-            return "background-color: #DCE5F9; color: #173989"
-        if val == "T3" or "às" in val:
+        if val.startswith("T") and val[1:].isdigit():
+            indice = int(val[1:])
+            if indice <= 2:
+                return "background-color: #E6F4FB; color: #173989"
+            if indice <= 4:
+                return "background-color: #C0D6F4; color: #0F1C3F"
+            return "background-color: #173989; color: #FFFFFF"
+        if "às" in val:
             return "background-color: #173989; color: #FFFFFF"
     return ""
 
@@ -78,30 +75,53 @@ def painel_loja(mensal=False):
     )
 
     abre_domingo = decodificar_classificacao(classificacao)['Domingo'] is not None
-    rotulo_minimo = (
-        "Mínimo Simultâneo (Segunda a Sábado)"
-        if abre_domingo
-        else "Mínimo Simultâneo na Loja"
-    )
     min_simultaneos = st.sidebar.selectbox(
-        rotulo_minimo, range(1, 21), index=0, key="min_semana", persist_state="session"
+        "Balconistas na abertura",
+        range(0, 21),
+        index=1,
+        key="min_semana",
+        persist_state="session",
+        help="Quantas pessoas no T1. No dia que só tem um turno, vale este número.",
+    )
+    min_fechamento = st.sidebar.selectbox(
+        "Balconistas no fechamento",
+        range(0, 21),
+        index=1,
+        key="min_fechamento",
+        persist_state="session",
+        help="Quantas pessoas no último turno do dia. No dia que só tem T1, este número não entra.",
     )
 
     min_simultaneos_domingo = None
+    min_fechamento_domingo = None
     if abre_domingo:
-        opcoes_domingo = list(range(1, min_simultaneos + 1))
+        opcoes_abertura = list(range(0, min_simultaneos + 1))
         atual_domingo = st.session_state.get("min_domingo")
-        if atual_domingo not in opcoes_domingo:
-            if isinstance(atual_domingo, int) and atual_domingo > opcoes_domingo[-1]:
-                st.session_state.min_domingo = opcoes_domingo[-1]
+        if atual_domingo not in opcoes_abertura:
+            if isinstance(atual_domingo, int) and atual_domingo > opcoes_abertura[-1]:
+                st.session_state.min_domingo = opcoes_abertura[-1]
             else:
-                st.session_state.min_domingo = opcoes_domingo[0]
+                st.session_state.min_domingo = opcoes_abertura[0]
         min_simultaneos_domingo = st.sidebar.selectbox(
-            "Mínimo Simultâneo no Domingo",
-            opcoes_domingo,
+            "Abertura no domingo",
+            opcoes_abertura,
             key="min_domingo",
             persist_state="session",
-            help="Piso de abertura e fechamento só no domingo. Não passa do mínimo de segunda a sábado.",
+            help="Pessoas no T1 de domingo. Não passa da abertura de segunda a sábado.",
+        )
+        opcoes_fechamento = list(range(0, min_fechamento + 1))
+        atual_fechamento = st.session_state.get("min_fechamento_domingo")
+        if atual_fechamento not in opcoes_fechamento:
+            if isinstance(atual_fechamento, int) and atual_fechamento > opcoes_fechamento[-1]:
+                st.session_state.min_fechamento_domingo = opcoes_fechamento[-1]
+            else:
+                st.session_state.min_fechamento_domingo = opcoes_fechamento[0]
+        min_fechamento_domingo = st.sidebar.selectbox(
+            "Fechamento no domingo",
+            opcoes_fechamento,
+            key="min_fechamento_domingo",
+            persist_state="session",
+            help="Pessoas no último turno de domingo. Não passa do fechamento de segunda a sábado.",
         )
     else:
         st.sidebar.caption("Esta filial não abre no domingo.")
@@ -125,21 +145,11 @@ def painel_loja(mensal=False):
                 "Calculado no datalake e travado."
             ),
         )
-        st.session_state["turno_pico_rotulo"] = ROTULO_TURNO[referencia["turno_pico"]]
-        turno_rotulo = st.sidebar.selectbox(
-            "Turno de Pico (vendas)",
-            list(OPCOES_TURNO),
-            disabled=True,
-            key="turno_pico_rotulo",
-            help=(
-                "Turno que cobre a hora de maior movimento na curva do período do dia de pico. "
-                "Calculado no datalake e travado."
-            ),
-        )
-        turno_pico = OPCOES_TURNO[turno_rotulo]
+        turno_pico = referencia["turno_pico"]
+        st.sidebar.markdown(f"**Turno de pico:** {turno_pico} · {referencia['faixa_turno']}")
         st.sidebar.caption(
-            f"Hora de pico: {referencia['hora_pico']:02d}:00 · "
-            f"{referencia['turno_pico']} {referencia['faixa_turno']}"
+            f"Hora de pico: {referencia['hora_pico']:02d}:00. "
+            "O turno é o que chega mais perto dessa hora. Calculado no datalake e travado."
         )
 
     st.sidebar.caption("Turnos desta filial")
@@ -147,6 +157,7 @@ def painel_loja(mensal=False):
 
     ano = None
     mes = None
+    regras = None
     if mensal:
         hoje = date.today()
         anos = list(range(hoje.year - 1, hoje.year + 3))
@@ -170,17 +181,24 @@ def painel_loja(mensal=False):
             ),
         )
         travar = OPCOES_TRAVA[rotulo_trava]
-        st.sidebar.caption("Regras extras do mês")
-        st.sidebar.markdown(
-            "- Entre o fim de um turno e o início do próximo, pelo menos 11 horas.\n"
-            "- No máximo duas folgas seguidas. Três dias corridos de folga não entra.\n"
-            "- O par de duas folgas seguidas fica no mínimo que a cobertura deixar.\n"
-            "- A folga de fim de semana reveza quando der. Não trava a escala.\n"
-            "- Domingo fechado é folga de todo mundo; a troca fica no sábado.\n"
-            "- No 5º dia útil, a escala deixa o menor número possível de folgas.\n"
-            "- Semanal: de segunda a sexta o turno se repete dentro da semana. Mensal: o mesmo turno vale o mês inteiro.\n"
-            "- Feriado usa o mínimo do domingo. Quem trabalha nele folga um dia a mais na 3ª semana."
-        )
+        st.sidebar.caption("Regras para teste. Desligue e gere de novo. Validar usa o que estiver marcado.")
+        grupo_atual = None
+        for regra in REGRAS:
+            if regra["grupo"] != grupo_atual:
+                grupo_atual = regra["grupo"]
+                st.sidebar.markdown(f"**{grupo_atual}**")
+            st.sidebar.checkbox(
+                regra["rotulo"],
+                value=True,
+                key=f"regra_{regra['id']}",
+                help=regra["ajuda"],
+                disabled=regra["fixa"],
+                persist_state="session",
+            )
+        regras = {
+            regra["id"]: bool(st.session_state.get(f"regra_{regra['id']}", True))
+            for regra in REGRAS
+        }
         feriados = feriados_no_mes(ano, mes)
         if feriados:
             st.sidebar.caption("Feriados neste mês")
@@ -201,10 +219,13 @@ def painel_loja(mensal=False):
         "qtd_balconistas": qtd_balconistas,
         "min_simultaneos": min_simultaneos,
         "min_simultaneos_domingo": min_simultaneos_domingo,
+        "min_fechamento": min_fechamento,
+        "min_fechamento_domingo": min_fechamento_domingo,
         "dia_pico": dia_pico,
         "turno_pico": turno_pico,
         "referencia": referencia,
         "ano": ano,
         "mes": mes,
         "travar": travar if mensal else None,
+        "regras": regras,
     }

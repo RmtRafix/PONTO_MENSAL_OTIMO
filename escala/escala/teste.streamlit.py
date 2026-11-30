@@ -32,14 +32,16 @@ st.markdown(
     }
     .st-key-gerar_mensal button,
     .st-key-salvar_mensal button,
-    .st-key-exportar_mensal button {
+    .st-key-exportar_mensal button,
+    .st-key-validar_mensal button {
         background: #ffffff;
         color: #173989;
         border: 1px solid transparent;
         font-weight: 600;
     }
     .st-key-salvar_mensal button:disabled,
-    .st-key-exportar_mensal button:disabled {
+    .st-key-exportar_mensal button:disabled,
+    .st-key-validar_mensal button:disabled {
         background: rgba(255, 255, 255, 0.35);
         color: rgba(255, 255, 255, 0.9);
     }

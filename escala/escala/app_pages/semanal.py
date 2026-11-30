@@ -19,6 +19,8 @@ if st.button("Gerar Escala Otimizada", type="primary", key="gerar_escala"):
                 parametros["min_simultaneos_domingo"],
                 parametros["dia_pico"],
                 parametros["turno_pico"],
+                parametros["min_fechamento"],
+                parametros["min_fechamento_domingo"],
             )
             st.success("Escala gerada com sucesso!")
             st.dataframe(

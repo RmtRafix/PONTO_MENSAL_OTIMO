@@ -21,15 +21,26 @@ NOME = "#F4F7FC"
 SIGLA_DIA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
+_ESCALA_COR = [
+    (BRISA, AZUL),
+    ("#D4E6F8", AZUL),
+    ("#C0D6F4", "#12306F"),
+    ("#A4C2EE", TINTA),
+    ("#7EA6E4", BRANCO),
+    ("#5684D4", BRANCO),
+    ("#335EBE", BRANCO),
+    (AZUL, BRANCO),
+]
+
+
 def _celula(valor):
     if valor == "F":
         return FOLGA, FOLGA_TINTA, "600"
-    if valor == "T1":
-        return BRISA, AZUL, "600"
-    if valor == "T2":
-        return TINT, AZUL, "600"
-    if valor == "T3":
-        return AZUL, BRANCO, "600"
+    if isinstance(valor, str) and valor.startswith("T") and valor[1:].isdigit():
+        indice = int(valor[1:]) - 1
+        if 0 <= indice < len(_ESCALA_COR):
+            fundo, texto = _ESCALA_COR[indice]
+            return fundo, texto, "600"
     return BRANCO, TINTA, "400"
 
 
@@ -106,8 +117,7 @@ def tabela_mensal(df_mes, ano, mes):
         "<div style='display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;"
         f"color:{TINTA};font-size:12px;'>"
         f"<span><b style='color:{AZUL}'>T1</b> abertura</span>"
-        f"<span><b style='color:{AZUL}'>T2</b> intermediário</span>"
-        f"<span style='background:{AZUL};color:{BRANCO};padding:0 6px;border-radius:4px;'>T3</span> fechamento"
+        f"<span style='background:{AZUL};color:{BRANCO};padding:0 6px;border-radius:4px;'>T…</span> quanto maior, mais tarde"
         f"<span style='background:{FOLGA};color:{FOLGA_TINTA};padding:0 6px;border-radius:4px;'>F</span> folga"
         f"<span style='background:{AZUL_ESCURO};color:{BRANCO};padding:0 6px;border-radius:4px;'>sáb</span>"
         f"<span style='background:{VERMELHO};color:{BRANCO};padding:0 6px;border-radius:4px;'>dom / feriado</span>"
