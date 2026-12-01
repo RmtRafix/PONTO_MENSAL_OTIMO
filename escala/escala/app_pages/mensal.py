@@ -20,6 +20,8 @@ def _foto(parametros):
         "min_simultaneos_domingo": parametros["min_simultaneos_domingo"],
         "min_fechamento": parametros["min_fechamento"],
         "min_fechamento_domingo": parametros["min_fechamento_domingo"],
+        "simultaneos": parametros["simultaneos"],
+        "simultaneos_domingo": parametros["simultaneos_domingo"],
         "dia_pico": parametros["dia_pico"],
         "turno_pico": parametros["turno_pico"],
         "ano": parametros["ano"],
@@ -301,6 +303,8 @@ if gerar:
                 parametros["regras"],
                 parametros["min_fechamento"],
                 parametros["min_fechamento_domingo"],
+                parametros["simultaneos"],
+                parametros["simultaneos_domingo"],
             )
             versao = st.session_state.get("versao_grade", 0) + 1
             st.session_state["versao_grade"] = versao
@@ -335,6 +339,8 @@ if validar and gerada and grade_tela is not None:
             parametros["regras"],
             foto.get("min_fechamento"),
             foto.get("min_fechamento_domingo"),
+            foto.get("simultaneos", 0),
+            foto.get("simultaneos_domingo"),
         ),
     }
 
@@ -355,6 +361,8 @@ if salvar and gerada and grade_tela is not None:
             parametros["regras"],
             foto.get("min_fechamento"),
             foto.get("min_fechamento_domingo"),
+            foto.get("simultaneos", 0),
+            foto.get("simultaneos_domingo"),
         ),
     }
     codigo = salvar_escala(foto, grade_tela)

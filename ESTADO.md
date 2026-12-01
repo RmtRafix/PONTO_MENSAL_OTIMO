@@ -2,7 +2,7 @@
 
 Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz hoje, onde cada regra mora e o que ainda não existe. Ao terminar uma mudança, atualize este arquivo no mesmo trabalho.
 
-Atualizado em 30/11/2026, de manhã.
+Atualizado em 30/11/2026, à noite.
 
 ## O que é
 
@@ -92,7 +92,7 @@ T1 começa na abertura. O último turno termina no fechamento. Os do meio começ
 
 Na ADK, segunda a sexta (06:00–21:00) tem 7 turnos: T1 06:00, T2 06:40, T3 07:20, T4 08:00, T5 08:40, T6 09:20 e T7 11:36–21:00. Sábado tem 5. Domingo 08:00–16:20 cabe em um turno só.
 
-De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é o número de pessoas no T1. O fechamento é o número no último turno do dia. Os do meio não têm piso. No dia que só tem T1, vale a abertura. A preferência de início empurra quem sobra para os turnos da manhã e segura o fechamento nesse número.
+De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é o número de pessoas no T1. O fechamento é o número no último turno do dia. Os do meio não têm piso. No dia que só tem T1, vale a abertura. O simultâneo é a meta de pessoas ao mesmo tempo no meio do expediente: a escala sobe até esse número e para, no que a 5x2 deixar. Domingo tem o próprio simultâneo, sem passar do de segunda a sábado. A preferência de início empurra quem sobra para os turnos da manhã e segura o fechamento no número pedido.
 
 ## Dia e turno de pico
 
@@ -171,6 +171,7 @@ Pesos do `Minimize` mensal, para não inverter a prioridade sem querer:
 | Cada passo de turno depois do T1 | +1, na preferência de início |
 | Maior fila num turno da manhã, por dia | +25, na preferência de início |
 | Cada pessoa no turno que fecha a loja | +40, na preferência de início |
+| Cada pessoa no meio do dia, até o simultâneo pedido | −80 |
 
 O peso do turno repetido na semana ficou em 20 para a fila da manhã conseguir se espalhar. Com 400, a pessoa ficava no T1 e os turnos novos não entravam.
 

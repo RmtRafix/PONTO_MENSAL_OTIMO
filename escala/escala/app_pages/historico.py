@@ -123,6 +123,8 @@ foto_registro = {
     "min_simultaneos_domingo": registro["min_simultaneos_domingo"],
     "min_fechamento": registro.get("min_fechamento"),
     "min_fechamento_domingo": registro.get("min_fechamento_domingo"),
+    "simultaneos": registro.get("simultaneos"),
+    "simultaneos_domingo": registro.get("simultaneos_domingo"),
     "dia_pico": registro["dia_pico"],
     "turno_pico": registro["turno_pico"],
 }

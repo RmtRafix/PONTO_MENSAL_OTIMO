@@ -44,6 +44,10 @@ def conectar():
         conexao.execute("ALTER TABLE escalas ADD COLUMN min_fechamento INTEGER")
     if "min_fechamento_domingo" not in colunas:
         conexao.execute("ALTER TABLE escalas ADD COLUMN min_fechamento_domingo INTEGER")
+    if "simultaneos" not in colunas:
+        conexao.execute("ALTER TABLE escalas ADD COLUMN simultaneos INTEGER")
+    if "simultaneos_domingo" not in colunas:
+        conexao.execute("ALTER TABLE escalas ADD COLUMN simultaneos_domingo INTEGER")
     return conexao
 
 
@@ -83,6 +87,8 @@ def salvar_escala(parametros, df_mes, agora=None):
         parametros["min_simultaneos_domingo"],
         parametros.get("min_fechamento", parametros["min_simultaneos"]),
         parametros.get("min_fechamento_domingo"),
+        parametros.get("simultaneos", 0),
+        parametros.get("simultaneos_domingo"),
         parametros["dia_pico"],
         parametros["turno_pico"],
         grade,
@@ -97,8 +103,9 @@ def salvar_escala(parametros, df_mes, agora=None):
                         codigo, criado_em, id_loja, classificacao, ano, mes,
                         qtd_balconistas, min_simultaneos, min_simultaneos_domingo,
                         min_fechamento, min_fechamento_domingo,
+                        simultaneos, simultaneos_domingo,
                         dia_pico, turno_pico, grade_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (codigo, *valores),
                 )

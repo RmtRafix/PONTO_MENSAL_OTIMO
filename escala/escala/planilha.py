@@ -23,6 +23,10 @@ def bytes_excel(grade, foto, codigo=None):
                 "Fechamento domingo": foto["min_fechamento_domingo"]
                 if foto.get("min_fechamento_domingo") is not None
                 else "",
+                "Simultâneos": foto.get("simultaneos", ""),
+                "Simultâneos domingo": foto["simultaneos_domingo"]
+                if foto.get("simultaneos_domingo") is not None
+                else "",
                 "Dia de pico": foto["dia_pico"],
                 "Turno de pico": foto["turno_pico"],
             }

@@ -28,6 +28,7 @@ PESO_TURNO_SEMANAL = 20
 PESO_INICIO = 1
 PESO_ESPALHAR = 25
 PESO_FECHAMENTO = 40
+PESO_SIMULTANEO = 80
 PASSO_MANHA = 40
 
 REGRAS = [
@@ -290,6 +291,16 @@ def _minutos(hhmm):
     return int(hora) * 60 + int(minuto)
 
 
+def turnos_que_cobrem_o_meio(horario_abertura, horario_fechamento):
+    intervalos = intervalos_turnos(horario_abertura, horario_fechamento)
+    meio = (_minutos(horario_abertura) + _minutos(horario_fechamento)) / 2
+    return [
+        turno
+        for turno, (inicio, fim) in intervalos.items()
+        if inicio <= meio < fim
+    ]
+
+
 def intervalos_turnos(horario_abertura, horario_fechamento):
     faixas = calcular_horarios_turnos(horario_abertura, horario_fechamento)
     intervalos = {}
@@ -341,6 +352,30 @@ def validar_parametros(
     return domingo_aberto
 
 
+def alvo_do_meio(nome, eh_feriado, domingo_aberto, simultaneos, simultaneos_domingo):
+    if simultaneos_domingo is None:
+        simultaneos_domingo = simultaneos
+    if (eh_feriado or nome == "Domingo") and domingo_aberto:
+        return simultaneos_domingo
+    return simultaneos
+
+
+def termo_meio(model, x, balconistas, dia, turnos_disponiveis, horario, alvo, nome):
+    if horario is None or not alvo:
+        return None
+    cobrem = [
+        turno
+        for turno in turnos_que_cobrem_o_meio(horario[0], horario[1])
+        if turno in turnos_disponiveis
+    ]
+    if not cobrem:
+        return None
+    presentes = [x[(balconista, dia, turno)] for balconista in balconistas for turno in cobrem]
+    teto = model.NewIntVar(0, alvo, f"meio_{nome}")
+    model.Add(teto <= sum(presentes))
+    return teto
+
+
 def pisos_do_dia(
     nome,
     eh_feriado,
@@ -365,6 +400,8 @@ def gerar_escala_filial(
     turno_pico,
     min_fechamento=None,
     min_fechamento_domingo=None,
+    simultaneos=0,
+    simultaneos_domingo=None,
 ):
     horarios_loja = decodificar_classificacao(classificacao)
     dias_semana = DIAS_SEMANA
@@ -439,9 +476,24 @@ def gerar_escala_filial(
         no_turno_pico = sum(x[(b, dia_pico, turno_pico)] for b in balconistas)
     else:
         no_turno_pico = 0
+    meios = []
+    for dia in dias_semana:
+        termo = termo_meio(
+            model, x, balconistas, dia, turnos_por_dia[dia], horarios_loja[dia],
+            alvo_do_meio(dia, False, domingo_aberto, simultaneos, simultaneos_domingo),
+            dia,
+        )
+        if termo is not None:
+            meios.append(termo)
     # Menor dia de pico que ainda seja o mais cheio, com folga permitida.
     # O turno de pico só desempata, sem puxar todo mundo para esse dia.
-    model.Minimize(no_pico * PESO_PICO + sum(empates) * PESO_EMPATE - no_turno_pico * PESO_TURNO_PICO)
+    # O meio do dia sobe até o simultâneo pedido, sem passar dele.
+    model.Minimize(
+        no_pico * PESO_PICO
+        + sum(empates) * PESO_EMPATE
+        - no_turno_pico * PESO_TURNO_PICO
+        - sum(meios) * PESO_SIMULTANEO
+    )
 
     solver = cp_model.CpSolver()
     status = solver.Solve(model)
@@ -553,6 +605,8 @@ def gerar_escala_mensal(
     regras=None,
     min_fechamento=None,
     min_fechamento_domingo=None,
+    simultaneos=0,
+    simultaneos_domingo=None,
 ):
     if travar not in ("semanal", "mensal"):
         raise ValueError("O travamento da escala é semanal ou mensal.")
@@ -880,6 +934,26 @@ def gerar_escala_mensal(
             model.AddMaxEquality(maior, contagens)
             termos.append(maior * PESO_ESPALHAR)
             termos.append(sum(x[(b, dia, turnos[-1])] for b in balconistas) * PESO_FECHAMENTO)
+    for dia in datas:
+        nome = DIAS_SEMANA[dia.weekday()]
+        termo = termo_meio(
+            model,
+            x,
+            balconistas,
+            dia,
+            turnos_por_data[dia],
+            horarios_loja[nome],
+            alvo_do_meio(
+                nome,
+                bool(regras["feriado"] and dia in feriados_mes),
+                domingo_aberto,
+                simultaneos,
+                simultaneos_domingo,
+            ),
+            dia.isoformat(),
+        )
+        if termo is not None:
+            termos.append(termo * -PESO_SIMULTANEO)
     model.Minimize(sum(termos) if termos else 0)
 
     solver = cp_model.CpSolver()
@@ -937,6 +1011,8 @@ def diagnosticar_escala(
     regras=None,
     min_fechamento=None,
     min_fechamento_domingo=None,
+    simultaneos=0,
+    simultaneos_domingo=None,
 ):
     regras = normalizar_regras(regras)
     if min_fechamento is None:
@@ -1039,6 +1115,7 @@ def diagnosticar_escala(
                         f"({inicio}–{fim}). Essa semana pede 5."
                     )
 
+    abaixo_meio = []
     for dia in datas:
         detalhe = detalhes[dia]
         if detalhe["horario"] is None or not detalhe["turnos"]:
@@ -1059,6 +1136,23 @@ def diagnosticar_escala(
                     f"{_data_curta(dia)}: fechamento {turno_fechamento} com {presentes_fechamento} "
                     f"pessoa(s). O fechamento pede {piso_fechamento}."
                 )
+        if detalhe["horario"] is not None:
+            alvo = alvo_do_meio(
+                detalhe["nome"],
+                bool(regras["feriado"] and dia in feriados_mes),
+                domingo_aberto,
+                simultaneos,
+                simultaneos_domingo,
+            )
+            cobrem = set(turnos_que_cobrem_o_meio(detalhe["horario"][0], detalhe["horario"][1]))
+            no_meio = sum(1 for _, linha in grade_ok if linha[dia] in cobrem)
+            if alvo and no_meio < alvo:
+                abaixo_meio.append(f"{_data_curta(dia)} ({no_meio}/{alvo})")
+    if abaixo_meio:
+        amostra = ", ".join(abaixo_meio[:6])
+        notas.append(
+            f"{len(abaixo_meio)} dia(s) ficaram abaixo dos simultâneos no meio do expediente: {amostra}."
+        )
 
     if regras["dia_pico"]:
         indice_pico = DIAS_SEMANA.index(dia_pico)

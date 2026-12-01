@@ -91,9 +91,22 @@ def painel_loja(mensal=False):
         persist_state="session",
         help="Quantas pessoas no último turno do dia. No dia que só tem T1, este número não entra.",
     )
+    simultaneos = st.sidebar.selectbox(
+        "Balconistas simultâneos",
+        range(0, 21),
+        index=3,
+        key="simultaneos",
+        persist_state="session",
+        help=(
+            "Quantas pessoas ao mesmo tempo no meio do expediente. "
+            "A escala chega nesse número quando a 5x2 deixa. "
+            "Abertura e fechamento continuam nas pontas."
+        ),
+    )
 
     min_simultaneos_domingo = None
     min_fechamento_domingo = None
+    simultaneos_domingo = None
     if abre_domingo:
         opcoes_abertura = list(range(0, min_simultaneos + 1))
         atual_domingo = st.session_state.get("min_domingo")
@@ -122,6 +135,23 @@ def painel_loja(mensal=False):
             key="min_fechamento_domingo",
             persist_state="session",
             help="Pessoas no último turno de domingo. Não passa do fechamento de segunda a sábado.",
+        )
+        opcoes_simultaneos = list(range(0, simultaneos + 1))
+        if (
+            "simultaneos_domingo" in st.session_state
+            and st.session_state["simultaneos_domingo"] not in opcoes_simultaneos
+        ):
+            del st.session_state["simultaneos_domingo"]
+        escolha_domingo = {}
+        if "simultaneos_domingo" not in st.session_state:
+            escolha_domingo["index"] = len(opcoes_simultaneos) - 1
+        simultaneos_domingo = st.sidebar.selectbox(
+            "Simultâneos no domingo",
+            opcoes_simultaneos,
+            key="simultaneos_domingo",
+            persist_state="session",
+            help="Pessoas ao mesmo tempo no meio do domingo. Não passa do simultâneo de segunda a sábado.",
+            **escolha_domingo,
         )
     else:
         st.sidebar.caption("Esta filial não abre no domingo.")
@@ -221,6 +251,8 @@ def painel_loja(mensal=False):
         "min_simultaneos_domingo": min_simultaneos_domingo,
         "min_fechamento": min_fechamento,
         "min_fechamento_domingo": min_fechamento_domingo,
+        "simultaneos": simultaneos,
+        "simultaneos_domingo": simultaneos_domingo,
         "dia_pico": dia_pico,
         "turno_pico": turno_pico,
         "referencia": referencia,
