@@ -24,24 +24,24 @@ st.markdown(
         background: #112b67;
         border-radius: 8px;
     }
-    div[data-testid="stHorizontalBlock"]:has(.st-key-gerar_mensal) {
+    div[data-testid="stHorizontalBlock"]:has([class*="st-key-gerar_mensal"]) {
         background: #173989;
         border-radius: 10px;
         padding: 8px;
         align-items: center;
     }
-    .st-key-gerar_mensal button,
-    .st-key-salvar_mensal button,
-    .st-key-exportar_mensal button,
-    .st-key-validar_mensal button {
+    [class*="st-key-gerar_mensal"] button,
+    [class*="st-key-salvar_mensal"] button,
+    [class*="st-key-exportar_mensal"] button,
+    [class*="st-key-validar_mensal"] button {
         background: #ffffff;
         color: #173989;
         border: 1px solid transparent;
         font-weight: 600;
     }
-    .st-key-salvar_mensal button:disabled,
-    .st-key-exportar_mensal button:disabled,
-    .st-key-validar_mensal button:disabled {
+    [class*="st-key-salvar_mensal"] button:disabled,
+    [class*="st-key-exportar_mensal"] button:disabled,
+    [class*="st-key-validar_mensal"] button:disabled {
         background: rgba(255, 255, 255, 0.35);
         color: rgba(255, 255, 255, 0.9);
     }
@@ -58,8 +58,7 @@ pagina = st.navigation(
             icon=":material/calendar_month:",
             default=True,
             help=(
-                "Gera o mês inteiro por balconista, com descanso de 11 horas "
-                "entre turnos e revezamento de fim de semana."
+                "Gera o mês por cargo: balconista, fiscal, líder, farmacêutico e operador."
             ),
         ),
         st.Page(
@@ -86,6 +85,6 @@ pagina = st.navigation(
 
 marca, texto = st.columns([1, 5], vertical_alignment="center")
 marca.image(LOGO_DROGA_CLARA, width="stretch")
-texto.caption("DrogaClara · Escala dos balconistas · jornada 5x2")
+texto.caption("DrogaClara · Escala da loja · jornada 5x2")
 st.title(pagina.title, icon=pagina.icon)
 pagina.run()

@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS escalas (
     min_simultaneos_domingo INTEGER,
     dia_pico TEXT NOT NULL,
     turno_pico TEXT NOT NULL,
+    cargo TEXT NOT NULL DEFAULT 'balconista',
+    qtd_domingo INTEGER,
     grade_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_escalas_loja ON escalas (id_loja, ano, mes);
@@ -48,6 +50,13 @@ def conectar():
         conexao.execute("ALTER TABLE escalas ADD COLUMN simultaneos INTEGER")
     if "simultaneos_domingo" not in colunas:
         conexao.execute("ALTER TABLE escalas ADD COLUMN simultaneos_domingo INTEGER")
+    if "cargo" not in colunas:
+        conexao.execute("ALTER TABLE escalas ADD COLUMN cargo TEXT DEFAULT 'balconista'")
+    if "qtd_domingo" not in colunas:
+        conexao.execute("ALTER TABLE escalas ADD COLUMN qtd_domingo INTEGER")
+    conexao.execute(
+        "CREATE INDEX IF NOT EXISTS idx_escalas_vigente ON escalas (id_loja, ano, mes, cargo)"
+    )
     return conexao
 
 
@@ -73,15 +82,27 @@ def grade_de_json(texto):
     return df_mes[["Balconista", *dias]]
 
 
+def _filtro_cargo(cargo):
+    cargo = cargo or "balconista"
+    if cargo == "balconista":
+        return "(cargo = ? OR cargo IS NULL)", [cargo]
+    return "cargo = ?", [cargo]
+
+
 def salvar_escala(parametros, df_mes, agora=None):
     agora = agora or datetime.now().replace(microsecond=0)
     grade = json.dumps(_registros(df_mes), ensure_ascii=False)
+    cargo = parametros.get("cargo") or "balconista"
+    filtro_cargo, valores_cargo = _filtro_cargo(cargo)
+    id_loja = int(parametros["id_loja"])
+    ano = int(parametros["ano"])
+    mes = int(parametros["mes"])
     valores = (
         agora.isoformat(sep=" "),
-        int(parametros["id_loja"]),
+        id_loja,
         parametros["classificacao"],
-        int(parametros["ano"]),
-        int(parametros["mes"]),
+        ano,
+        mes,
         int(parametros["qtd_balconistas"]),
         int(parametros["min_simultaneos"]),
         parametros["min_simultaneos_domingo"],
@@ -91,12 +112,29 @@ def salvar_escala(parametros, df_mes, agora=None):
         parametros.get("simultaneos_domingo"),
         parametros["dia_pico"],
         parametros["turno_pico"],
+        cargo,
+        parametros.get("qtd_domingo"),
         grade,
     )
     with conectar() as conexao:
+        ja_havia = conexao.execute(
+            f"""
+            SELECT codigo FROM escalas
+            WHERE id_loja = ? AND ano = ? AND mes = ? AND {filtro_cargo}
+            """,
+            (id_loja, ano, mes, *valores_cargo),
+        ).fetchone()
+        conexao.execute(
+            f"""
+            DELETE FROM escalas
+            WHERE id_loja = ? AND ano = ? AND mes = ? AND {filtro_cargo}
+            """,
+            (id_loja, ano, mes, *valores_cargo),
+        )
         for _ in range(8):
             codigo = _codigo(agora)
             try:
+                conexao.execute("SAVEPOINT codigo_escala")
                 conexao.execute(
                     """
                     INSERT INTO escalas (
@@ -104,19 +142,20 @@ def salvar_escala(parametros, df_mes, agora=None):
                         qtd_balconistas, min_simultaneos, min_simultaneos_domingo,
                         min_fechamento, min_fechamento_domingo,
                         simultaneos, simultaneos_domingo,
-                        dia_pico, turno_pico, grade_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        dia_pico, turno_pico, cargo, qtd_domingo, grade_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (codigo, *valores),
                 )
-                return codigo
+                conexao.execute("RELEASE SAVEPOINT codigo_escala")
+                return codigo, ja_havia is not None
             except sqlite3.IntegrityError:
-                conexao.rollback()
+                conexao.execute("ROLLBACK TO SAVEPOINT codigo_escala")
                 continue
     raise RuntimeError("Não foi possível gerar um código único para a escala.")
 
 
-def _clausulas(id_loja, ano, mes, codigo, criado_de, criado_ate):
+def _clausulas(id_loja, ano, mes, codigo, criado_de, criado_ate, cargo):
     filtros = []
     valores = []
     if id_loja is not None:
@@ -137,18 +176,25 @@ def _clausulas(id_loja, ano, mes, codigo, criado_de, criado_ate):
     if criado_ate is not None:
         filtros.append("date(criado_em) <= ?")
         valores.append(criado_ate.isoformat())
+    if cargo:
+        if cargo == "balconista":
+            filtros.append("(cargo = ? OR cargo IS NULL)")
+            valores.append(cargo)
+        else:
+            filtros.append("cargo = ?")
+            valores.append(cargo)
     onde = f"WHERE {' AND '.join(filtros)}" if filtros else ""
     return onde, valores
 
 
-def listar_escalas(id_loja=None, ano=None, mes=None, codigo=None, criado_de=None, criado_ate=None):
-    onde, valores = _clausulas(id_loja, ano, mes, codigo, criado_de, criado_ate)
+def listar_escalas(id_loja=None, ano=None, mes=None, codigo=None, criado_de=None, criado_ate=None, cargo=None):
+    onde, valores = _clausulas(id_loja, ano, mes, codigo, criado_de, criado_ate, cargo)
     with conectar() as conexao:
         linhas = conexao.execute(
             f"""
             SELECT codigo, criado_em, id_loja, classificacao, ano, mes,
                    qtd_balconistas, min_simultaneos, min_simultaneos_domingo,
-                   dia_pico, turno_pico
+                   dia_pico, turno_pico, cargo
             FROM escalas
             {onde}
             ORDER BY criado_em DESC, codigo DESC
@@ -156,6 +202,25 @@ def listar_escalas(id_loja=None, ano=None, mes=None, codigo=None, criado_de=None
             valores,
         ).fetchall()
     return pd.DataFrame([dict(linha) for linha in linhas])
+
+
+def obter_escala_vigente(id_loja, ano, mes, cargo):
+    filtro_cargo, valores_cargo = _filtro_cargo(cargo)
+    with conectar() as conexao:
+        linha = conexao.execute(
+            f"""
+            SELECT * FROM escalas
+            WHERE id_loja = ? AND ano = ? AND mes = ? AND {filtro_cargo}
+            ORDER BY criado_em DESC, codigo DESC
+            LIMIT 1
+            """,
+            (int(id_loja), int(ano), int(mes), *valores_cargo),
+        ).fetchone()
+    if linha is None:
+        return None
+    registro = dict(linha)
+    registro["grade"] = grade_de_json(registro.pop("grade_json"))
+    return registro
 
 
 def obter_escala(codigo):

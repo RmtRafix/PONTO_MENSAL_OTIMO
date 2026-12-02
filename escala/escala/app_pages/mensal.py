@@ -3,74 +3,104 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from banco import salvar_escala
+from banco import obter_escala_vigente, salvar_escala
 from feriados import feriados_no_mes
 from grade import SIGLA_DIA, tabela_mensal
-from modelo import detalhe_do_dia, diagnosticar_escala, gerar_escala_mensal, quinto_dia_util
+from modelo import (
+    CARGOS,
+    cargo_por_id,
+    decodificar_classificacao,
+    continuidade_por_id,
+    continuidade_por_nome,
+    detalhe_do_dia,
+    diagnosticar_escala,
+    gerar_escala_mensal,
+    calcular_horarios_turnos,
+    jornada_do_cargo,
+    mes_anterior,
+    quinto_dia_util,
+    regras_aplicaveis,
+    regras_extras,
+    resumo_horas,
+    texto_presenca,
+)
 from painel import MESES, painel_loja
 from planilha import bytes_excel, nome_arquivo
 
 
-def _foto(parametros):
+OPCOES_TRAVA = {
+    "Travar escala semanal": "semanal",
+    "Travar escala mensal": "mensal",
+}
+
+
+def _foto(loja, cargo, numeros):
     return {
-        "id_loja": parametros["id_loja"],
-        "classificacao": parametros["classificacao"],
-        "qtd_balconistas": parametros["qtd_balconistas"],
-        "min_simultaneos": parametros["min_simultaneos"],
-        "min_simultaneos_domingo": parametros["min_simultaneos_domingo"],
-        "min_fechamento": parametros["min_fechamento"],
-        "min_fechamento_domingo": parametros["min_fechamento_domingo"],
-        "simultaneos": parametros["simultaneos"],
-        "simultaneos_domingo": parametros["simultaneos_domingo"],
-        "dia_pico": parametros["dia_pico"],
-        "turno_pico": parametros["turno_pico"],
-        "ano": parametros["ano"],
-        "mes": parametros["mes"],
-        "travar": parametros["travar"],
+        "id_loja": loja["id_loja"],
+        "classificacao": loja["classificacao"],
+        "qtd_balconistas": numeros["qtd"],
+        "min_simultaneos": numeros["abertura"],
+        "min_simultaneos_domingo": numeros["abertura_domingo"],
+        "min_fechamento": numeros["fechamento"],
+        "min_fechamento_domingo": numeros["fechamento_domingo"],
+        "simultaneos": numeros["simultaneos"],
+        "simultaneos_domingo": numeros["simultaneos_domingo"],
+        "qtd_domingo": numeros["qtd_domingo"],
+        "dia_pico": loja["dia_pico"] or "",
+        "turno_pico": loja["turno_pico"] or "",
+        "ano": loja["ano"],
+        "mes": loja["mes"],
+        "travar": numeros["travar"],
+        "cargo": cargo["id"],
+        "cargo_rotulo": cargo["rotulo"],
+        "horas_trabalho": cargo["horas_trabalho"],
+        "jornada_min": jornada_do_cargo(cargo),
+        "presenca": texto_presenca(jornada_do_cargo(cargo)),
     }
 
 
-def _diferente(foto, parametros):
-    return any(foto.get(chave) != parametros.get(chave) for chave in foto)
+def _diferente(foto, outra):
+    return any(foto.get(chave) != outra.get(chave) for chave in foto)
 
 
-def _nome_padrao(indice):
-    return f"Balconista {indice}"
+def _nome_padrao(cargo, indice):
+    return f"{cargo['pessoa']} {indice}"
 
 
-def _texto_nome(valor, indice):
+def _texto_nome(cargo, valor, indice):
     if valor is None or (isinstance(valor, float) and pd.isna(valor)):
-        return _nome_padrao(indice)
+        return _nome_padrao(cargo, indice)
     texto = str(valor).strip()
-    return texto or _nome_padrao(indice)
+    return texto or _nome_padrao(cargo, indice)
 
 
-def _preparar_nomes(qtd):
-    guardados = st.session_state.get("nomes_balconistas")
+def _preparar_nomes(cargo, qtd):
+    chave = f"nomes_{cargo['id']}"
+    guardados = st.session_state.get(chave)
     nomes = list(guardados) if isinstance(guardados, list) else []
     if len(nomes) < qtd:
-        nomes.extend(_nome_padrao(indice) for indice in range(len(nomes) + 1, qtd + 1))
-    return [_texto_nome(valor, indice) for indice, valor in enumerate(nomes[:qtd], 1)]
+        nomes.extend(_nome_padrao(cargo, indice) for indice in range(len(nomes) + 1, qtd + 1))
+    return [_texto_nome(cargo, valor, indice) for indice, valor in enumerate(nomes[:qtd], 1)]
 
 
-def _nomes_editados(qtd):
-    quadro = pd.DataFrame({"Nome": _preparar_nomes(qtd)})
+def _nomes_editados(cargo, qtd):
+    quadro = pd.DataFrame({"Nome": _preparar_nomes(cargo, qtd)})
     editado = st.data_editor(
         quadro,
         num_rows="fixed",
         hide_index=True,
         width="stretch",
-        key=f"editor_nomes_{qtd}",
+        key=f"editor_nomes_{cargo['id']}_{qtd}",
         column_config={
             "Nome": st.column_config.TextColumn(
-                "Balconista",
-                help="Começa como Balconista 1, Balconista 2… Troque pelo nome da pessoa.",
+                cargo["pessoa"],
+                help=f"Começa como {cargo['pessoa']} 1, {cargo['pessoa']} 2… Troque pelo nome da pessoa.",
                 required=True,
             )
         },
     )
-    nomes = [_texto_nome(valor, indice) for indice, valor in enumerate(editado["Nome"], 1)]
-    st.session_state["nomes_balconistas"] = nomes
+    nomes = [_texto_nome(cargo, valor, indice) for indice, valor in enumerate(editado["Nome"], 1)]
+    st.session_state[f"nomes_{cargo['id']}"] = nomes
     return nomes
 
 
@@ -128,15 +158,15 @@ def _rotulo_coluna(dia, quinto, feriados):
     return f"{dia.day} {marca}"
 
 
-def _config_grade(grade, foto, regras):
+def _config_grade(grade, foto, regras, cargo):
     quinto = quinto_dia_util(foto["ano"], foto["mes"])
     feriados = dict(feriados_no_mes(foto["ano"], foto["mes"]))
     config = {
-        "Balconista": st.column_config.TextColumn("Balconista", disabled=True),
+        "Balconista": st.column_config.TextColumn(cargo["pessoa"], disabled=True),
     }
     for coluna in _colunas_dia(grade):
         dia = date(foto["ano"], foto["mes"], int(coluna))
-        detalhe = detalhe_do_dia(foto["classificacao"], dia, regras)
+        detalhe = detalhe_do_dia(foto["classificacao"], dia, regras, foto["jornada_min"])
         linhas = []
         if detalhe["horario"] is None:
             linhas.append(f"{detalhe['nome']}: loja fechada")
@@ -157,6 +187,39 @@ def _config_grade(grade, foto, regras):
     return config
 
 
+def _mostrar_legenda(classificacao, jornada_min):
+    horarios = decodificar_classificacao(classificacao)
+    blocos = (
+        ("Segunda a sexta", horarios["Segunda"]),
+        ("Sábado", horarios["Sábado"]),
+        ("Domingo", horarios["Domingo"]),
+    )
+    colunas = st.columns(3)
+    for coluna, (nome, faixa) in zip(colunas, blocos):
+        with coluna:
+            if faixa is None:
+                st.markdown(f"**{nome}**")
+                st.caption("Loja fechada")
+                continue
+            turnos = calcular_horarios_turnos(faixa[0], faixa[1], jornada_min)
+            codigos = list(turnos)
+            linhas = [
+                f"<div style='font-weight:600;color:#173989'>{nome} · {faixa[0]}–{faixa[1]}</div>"
+            ]
+            for codigo, horario in turnos.items():
+                if codigo == codigos[0]:
+                    papel = " abertura"
+                elif codigo == codigos[-1] and len(codigos) > 1:
+                    papel = " fechamento"
+                else:
+                    papel = ""
+                linhas.append(f"<div><b>{codigo}</b>{papel} · {horario}</div>")
+            st.markdown(
+                "<div style='font-size:0.92rem;line-height:1.45'>" + "".join(linhas) + "</div>",
+                unsafe_allow_html=True,
+            )
+
+
 def _mostrar_diagnostico(diag):
     if diag["erros"]:
         st.error("A escala quebrou regra dura.\n\n" + "\n\n".join(f"- {item}" for item in diag["erros"]))
@@ -168,37 +231,257 @@ def _mostrar_diagnostico(diag):
         st.success("A escala está dentro das regras ligadas agora.")
 
 
-parametros = painel_loja(mensal=True)
+def _numero(rotulo, opcoes, padrao, chave, ajuda):
+    opcoes = list(opcoes)
+    if chave in st.session_state and st.session_state[chave] not in opcoes:
+        atual = st.session_state[chave]
+        if isinstance(atual, int) and opcoes and atual > opcoes[-1]:
+            st.session_state[chave] = opcoes[-1]
+        else:
+            st.session_state[chave] = opcoes[0]
+    indice = opcoes.index(padrao) if padrao in opcoes else 0
+    extra = {} if chave in st.session_state else {"index": indice}
+    return st.selectbox(
+        rotulo,
+        opcoes,
+        key=chave,
+        help=ajuda,
+        persist_state="session",
+        **extra,
+    )
+
+
+def _controles(cargo, abre_domingo):
+    cid = cargo["id"]
+    pessoa = cargo["pessoa"]
+    qtd = _numero(
+        f"{cargo['rotulo']} disponíveis",
+        range(1, 21),
+        cargo["padrao_qtd"],
+        f"qtd_{cid}",
+        "Quantas pessoas entram na grade deste cargo.",
+    )
+    abertura = 0
+    fechamento = 0
+    simultaneos = 0
+    campos = []
+    if cargo["abertura"]:
+        campos.append(("abertura", f"{pessoa}s na abertura" if not pessoa.endswith("r") else f"{pessoa}es na abertura", range(0, 21), cargo["padrao_abertura"], "Pessoas no T1. No dia de um turno só, vale este número."))
+    if cargo["fechamento"]:
+        campos.append(("fechamento", f"{pessoa}s no fechamento" if not pessoa.endswith("r") else f"{pessoa}es no fechamento", range(0, 21), cargo["padrao_fechamento"], "Pessoas no último turno. No dia de um turno só, este número não entra."))
+    if cargo["simultaneos"]:
+        campos.append(("simultaneos", f"{pessoa}s simultâneos" if not pessoa.endswith("r") else f"{pessoa}es simultâneos", range(0, 21), cargo["padrao_simultaneos"], "Pessoas ao mesmo tempo no meio do expediente. A escala sobe até esse número quando a 5x2 deixa."))
+    rotulos = {
+        "balconista": {
+            "abertura": "Balconistas na abertura",
+            "fechamento": "Balconistas no fechamento",
+            "simultaneos": "Balconistas simultâneos",
+        },
+        "fiscal": {
+            "abertura": "Fiscais na abertura",
+            "fechamento": "Fiscais no fechamento",
+            "simultaneos": "Fiscais simultâneos",
+        },
+        "lider": {
+            "abertura": "Líder de loja na abertura",
+            "fechamento": "Líder de loja no fechamento",
+            "simultaneos": "Líder de loja simultâneos",
+        },
+        "farmaceutico": {
+            "simultaneos": "Farmacêuticos simultâneos",
+        },
+        "operador": {
+            "abertura": "Operadores na abertura",
+            "fechamento": "Operadores no fechamento",
+            "simultaneos": "Operadores simultâneos",
+        },
+    }
+    if campos:
+        colunas = st.columns(len(campos))
+        for coluna, (chave, _rotulo, opcoes, padrao, ajuda) in zip(colunas, campos):
+            with coluna:
+                valor = _numero(rotulos[cid][chave], opcoes, padrao, f"{chave}_{cid}", ajuda)
+            if chave == "abertura":
+                abertura = valor
+            elif chave == "fechamento":
+                fechamento = valor
+            else:
+                simultaneos = valor
+
+    abertura_domingo = None
+    fechamento_domingo = None
+    simultaneos_domingo = None
+    qtd_domingo = None
+    if cargo["domingo"] and abre_domingo:
+        piso_abertura = max(abertura, 0)
+        opcoes_abertura = list(range(0, piso_abertura + 1))
+        opcoes_fechamento = list(range(0, fechamento + 1))
+        opcoes_simultaneos = list(range(0, simultaneos + 1))
+        st.caption("Domingo usa cobertura própria e não passa dos números de segunda a sábado.")
+        c1, c2, c3, c4 = st.columns(4)
+        with c1:
+            qtd_domingo_piso = max(
+                opcoes_abertura[-1] if abertura else 0,
+                opcoes_fechamento[-1] if fechamento else 0,
+            )
+            if qtd_domingo_piso > qtd:
+                st.error("A abertura ou o fechamento de domingo passa da equipe.")
+                qtd_domingo = qtd_domingo_piso
+            else:
+                qtd_domingo = _numero(
+                    f"{cargo['rotulo']} disponíveis aos domingos",
+                    range(qtd_domingo_piso, qtd + 1),
+                    qtd,
+                    f"qtd_domingo_{cid}",
+                    "No máximo estas pessoas trabalham em cada domingo. As outras ficam de folga nesse dia.",
+                )
+        with c2:
+            abertura_domingo = _numero(
+                f"{pessoa}s na abertura aos domingos" if pessoa != "Balconista" else "Balconistas na abertura aos domingos",
+                opcoes_abertura,
+                opcoes_abertura[0],
+                f"abertura_domingo_{cid}",
+                "Pessoas no T1 de domingo. Não passa da abertura de segunda a sábado.",
+            )
+        with c3:
+            fechamento_domingo = _numero(
+                "Balconistas no fechamento aos domingos",
+                opcoes_fechamento,
+                opcoes_fechamento[0],
+                f"fechamento_domingo_{cid}",
+                "Pessoas no último turno de domingo. Não passa do fechamento de segunda a sábado.",
+            )
+        with c4:
+            simultaneos_domingo = _numero(
+                "Balconistas simultâneos aos domingos",
+                opcoes_simultaneos,
+                opcoes_simultaneos[-1],
+                f"simultaneos_domingo_{cid}",
+                "Pessoas ao mesmo tempo no meio do domingo. Não passa do simultâneo de segunda a sábado.",
+            )
+    elif abre_domingo:
+        abertura_domingo = abertura
+        fechamento_domingo = fechamento
+        simultaneos_domingo = simultaneos
+
+    coluna_trava, coluna_horas = st.columns([1, 2], vertical_alignment="center")
+    with coluna_trava:
+        rotulo_trava = st.selectbox(
+            "Travamento da escala",
+            list(OPCOES_TRAVA),
+            key=f"travar_{cid}",
+            persist_state="session",
+            help=(
+                "Semanal: de segunda a sexta o turno não muda dentro da semana "
+                "e pode mudar na semana seguinte. "
+                "Mensal: o turno que a pessoa fizer vale o mês inteiro, inclusive sábado e domingo."
+            ),
+        )
+    coluna_horas.caption(resumo_horas(cargo))
+    extras = {}
+    if regras_extras(cargo):
+        st.caption("Regras deste cargo. Desligue e gere de novo.")
+        for regra in regras_extras(cargo):
+            extras[regra["id"]] = st.checkbox(
+                regra["rotulo"],
+                value=True,
+                key=f"regra_{cid}_{regra['id']}",
+                help=regra["ajuda"],
+                persist_state="session",
+            )
+    return {
+        "qtd": qtd,
+        "abertura": abertura,
+        "fechamento": fechamento,
+        "simultaneos": simultaneos,
+        "abertura_domingo": abertura_domingo,
+        "fechamento_domingo": fechamento_domingo,
+        "simultaneos_domingo": simultaneos_domingo,
+        "qtd_domingo": qtd_domingo,
+        "travar": OPCOES_TRAVA[rotulo_trava],
+        "extras": extras,
+    }
+
+
+def _regras_da_tela(loja, cargo, numeros):
+    regras = dict(loja["regras"] or {})
+    regras.update(numeros["extras"])
+    return regras_aplicaveis(cargo, regras)
+
+
+loja = painel_loja(mensal=True, equipe=False)
+abre_domingo = decodificar_classificacao(loja["classificacao"])["Domingo"] is not None
 
 st.caption(
-    "Cada linha é um balconista e cada coluna é um dia do mês. "
-    "A célula só aceita um turno daquele dia ou F. "
-    "O horário de cada turno fica na barra lateral e no texto de ajuda da coluna. "
-    "Valide depois de editar. Salvar grava mesmo se a validação apontar regra quebrada."
+    "Cada aba é um cargo. As regras gerais ficam na barra lateral e valem para todos. "
+    "Os números, o travamento e as regras do cargo ficam aqui. Gerar monta só a aba aberta."
 )
 
-if parametros["dia_pico"] is None:
+rotulos = {cargo["id"]: cargo["rotulo"] for cargo in CARGOS}
+escolha = st.segmented_control(
+    "Cargo",
+    list(rotulos),
+    default="balconista",
+    format_func=rotulos.get,
+    key="cargo_ativo",
+    label_visibility="collapsed",
+    width="stretch",
+    persist_state="session",
+)
+cargo = cargo_por_id(escolha or "balconista")
+numeros = _controles(cargo, abre_domingo)
+regras = _regras_da_tela(loja, cargo, numeros)
+foto_atual = _foto(loja, cargo, numeros)
+
+competencia = f"{MESES[loja['mes'] - 1]} {loja['ano']}"
+coluna_loja, coluna_class, coluna_comp, coluna_equipe, coluna_pico = st.columns(5)
+coluna_loja.metric("Filial", loja["id_loja"])
+coluna_class.metric("Classificação", loja["classificacao"])
+coluna_comp.metric("Competência", competencia)
+coluna_equipe.metric(cargo["rotulo"], numeros["qtd"])
+if cargo["pico"] and loja["dia_pico"]:
+    coluna_pico.metric("Pico", f"{loja['dia_pico']} · {loja['turno_pico']}")
+else:
+    coluna_pico.metric("Presença do turno", foto_atual["presenca"])
+
+if cargo["pico"] and not loja["dia_pico"]:
     st.error(
         "Esta filial não tem venda no datalake provisório, "
-        "então o dia e o turno de pico não fecham."
+        "então o dia e o turno de pico dos balconistas não fecham."
     )
-    st.stop()
 
-competencia = f"{MESES[parametros['mes'] - 1]} {parametros['ano']}"
-coluna_loja, coluna_class, coluna_comp, coluna_equipe, coluna_pico = st.columns(5)
-coluna_loja.metric("Filial", parametros["id_loja"])
-coluna_class.metric("Classificação", parametros["classificacao"])
-coluna_comp.metric("Competência", competencia)
-coluna_equipe.metric("Balconistas", parametros["qtd_balconistas"])
-coluna_pico.metric("Pico", f"{parametros['dia_pico']} · {parametros['turno_pico']}")
+with st.container(border=True):
+    st.caption("Horários dos turnos")
+    _mostrar_legenda(loja["classificacao"], foto_atual["jornada_min"])
 
-st.caption("Os nomes começam em Balconista 1, Balconista 2… Escreva o nome da pessoa na linha.")
-nomes = _nomes_editados(parametros["qtd_balconistas"])
+st.caption(f"Os nomes começam em {cargo['pessoa']} 1, {cargo['pessoa']} 2… Escreva o nome da pessoa na linha.")
+nomes = _nomes_editados(cargo, numeros["qtd"])
+ano_antes, mes_antes = mes_anterior(loja["ano"], loja["mes"])
+registro_anterior = obter_escala_vigente(loja["id_loja"], ano_antes, mes_antes, cargo["id"])
+por_nome = {}
+if registro_anterior is not None:
+    por_nome = continuidade_por_nome(
+        registro_anterior["grade"],
+        registro_anterior["ano"],
+        registro_anterior["mes"],
+        nomes,
+    )
+if por_nome:
+    st.caption(
+        f"Continua a escala de {MESES[mes_antes - 1]} {ano_antes} "
+        f"para {len(por_nome)} pessoa(s) com o mesmo nome."
+    )
+elif registro_anterior is not None:
+    st.caption(
+        f"Há escala salva em {MESES[mes_antes - 1]} {ano_antes}, "
+        "mas nenhum nome igual. Este mês começa do zero."
+    )
+continuidade = continuidade_por_id(por_nome, nomes)
 
 caixa_botoes = st.container()
 caixa_grade = st.container()
-
-gerada = st.session_state.get("escala_gerada")
+chave_gerada = f"escala_{cargo['id']}"
+gerada = st.session_state.get(chave_gerada)
 grade_tela = None
 if gerada:
     with caixa_grade:
@@ -207,9 +490,9 @@ if gerada:
             grade_tela = _com_nomes(gerada["grade"], nomes)
         else:
             grade_tela = gerada["grade"]
-        if _diferente(foto, parametros):
+        if _diferente(foto, foto_atual):
             st.warning(
-                "A barra lateral mudou depois da geração. "
+                "Os parâmetros mudaram depois da geração. "
                 "A grade usa a filial, a equipe e a competência de quando ela foi gerada."
             )
         editado = st.data_editor(
@@ -217,19 +500,15 @@ if gerada:
             num_rows="fixed",
             hide_index=True,
             width="stretch",
-            key=f"grade_mensal_{gerada.get('versao', 0)}",
-            column_config=_config_grade(grade_tela, foto, gerada.get("regras")),
+            key=f"grade_mensal_{cargo['id']}_{gerada.get('versao', 0)}",
+            column_config=_config_grade(grade_tela, foto, gerada.get("regras"), cargo),
         )
         _aplicar_edicao(gerada, editado)
-        st.session_state["escala_gerada"] = gerada
+        st.session_state[chave_gerada] = gerada
         if len(nomes) == len(gerada["grade"]):
             grade_tela = _com_nomes(gerada["grade"], nomes)
         else:
             grade_tela = gerada["grade"]
-        st.caption(
-            "T1 abre a loja. O último turno fecha. Os do meio começam perto da abertura, "
-            "para o almoço pegar a equipe ainda no piso e o fechamento ficar no mínimo."
-        )
         with st.expander("Grade colorida"):
             st.html(tabela_mensal(grade_tela, foto["ano"], foto["mes"]))
 
@@ -239,7 +518,7 @@ ja_salva = bool(
     and gerada.get("codigo")
     and gerada.get("nomes_salvos") == nomes
     and foto_tela is not None
-    and not _diferente(foto_tela, parametros)
+    and not _diferente(foto_tela, foto_atual)
     and _turnos_iguais(gerada["grade"], gerada.get("grade_salva"))
 )
 arquivo = None
@@ -256,14 +535,14 @@ with caixa_botoes:
         type="primary",
         icon=":material/play_arrow:",
         width="stretch",
-        key="gerar_mensal",
+        key=f"gerar_mensal_{cargo['id']}",
     )
     validar = botao_validar.button(
         "Validar",
         type="primary",
         icon=":material/rule:",
         width="stretch",
-        key="validar_mensal",
+        key=f"validar_mensal_{cargo['id']}",
         disabled=grade_tela is None,
     )
     salvar = botao_salvar.button(
@@ -271,7 +550,7 @@ with caixa_botoes:
         type="primary",
         icon=":material/save:",
         width="stretch",
-        key="salvar_mensal",
+        key=f"salvar_mensal_{cargo['id']}",
         disabled=grade_tela is None or ja_salva,
     )
     botao_exportar.download_button(
@@ -282,49 +561,56 @@ with caixa_botoes:
         type="primary",
         icon=":material/download:",
         width="stretch",
-        key="exportar_mensal",
+        key=f"exportar_mensal_{cargo['id']}",
         disabled=arquivo is None,
     )
 
 if gerar:
-    with st.spinner("Montando o mês, os turnos e as regras ligadas..."):
-        try:
-            df_mes = gerar_escala_mensal(
-                parametros["id_loja"],
-                parametros["classificacao"],
-                parametros["qtd_balconistas"],
-                parametros["min_simultaneos"],
-                parametros["min_simultaneos_domingo"],
-                parametros["dia_pico"],
-                parametros["turno_pico"],
-                parametros["ano"],
-                parametros["mes"],
-                parametros["travar"],
-                parametros["regras"],
-                parametros["min_fechamento"],
-                parametros["min_fechamento_domingo"],
-                parametros["simultaneos"],
-                parametros["simultaneos_domingo"],
-            )
-            versao = st.session_state.get("versao_grade", 0) + 1
-            st.session_state["versao_grade"] = versao
-            st.session_state["escala_gerada"] = {
-                "parametros": _foto(parametros),
-                "regras": dict(parametros["regras"]),
-                "grade": df_mes,
-                "codigo": None,
-                "nomes_salvos": None,
-                "grade_salva": None,
-                "versao": versao,
-            }
-            st.session_state.pop("diagnostico", None)
-            st.rerun()
-        except ValueError as erro:
-            st.error(f"**Falha na geração:** {erro}")
+    if cargo["pico"] and not loja["dia_pico"]:
+        st.error("**Falha na geração:** o dia de pico dos balconistas não está no datalake.")
+    else:
+        with st.spinner(f"Montando o mês de {cargo['rotulo'].lower()}..."):
+            try:
+                df_mes = gerar_escala_mensal(
+                    loja["id_loja"],
+                    loja["classificacao"],
+                    numeros["qtd"],
+                    numeros["abertura"],
+                    numeros["abertura_domingo"],
+                    loja["dia_pico"],
+                    loja["turno_pico"],
+                    loja["ano"],
+                    loja["mes"],
+                    numeros["travar"],
+                    regras,
+                    numeros["fechamento"],
+                    numeros["fechamento_domingo"],
+                    numeros["simultaneos"],
+                    numeros["simultaneos_domingo"],
+                    jornada_min=foto_atual["jornada_min"],
+                    qtd_domingo=numeros["qtd_domingo"],
+                    rotulo_equipe=cargo["rotulo"].lower(),
+                    continuidade=continuidade,
+                )
+                versao = st.session_state.get(f"versao_{cargo['id']}", 0) + 1
+                st.session_state[f"versao_{cargo['id']}"] = versao
+                st.session_state[chave_gerada] = {
+                    "parametros": foto_atual,
+                    "regras": dict(regras),
+                    "grade": df_mes,
+                    "codigo": None,
+                    "nomes_salvos": None,
+                    "grade_salva": None,
+                    "versao": versao,
+                }
+                st.session_state.pop(f"diagnostico_{cargo['id']}", None)
+                st.rerun()
+            except ValueError as erro:
+                st.error(f"**Falha na geração:** {erro}")
 
 if validar and gerada and grade_tela is not None:
     foto = gerada["parametros"]
-    st.session_state["diagnostico"] = {
+    st.session_state[f"diagnostico_{cargo['id']}"] = {
         "assinatura": _assinatura(gerada["grade"]),
         "resultado": diagnosticar_escala(
             grade_tela,
@@ -336,17 +622,21 @@ if validar and gerada and grade_tela is not None:
             foto["ano"],
             foto["mes"],
             foto["travar"],
-            parametros["regras"],
+            regras,
             foto.get("min_fechamento"),
             foto.get("min_fechamento_domingo"),
             foto.get("simultaneos", 0),
             foto.get("simultaneos_domingo"),
+            jornada_min=foto["jornada_min"],
+            qtd_domingo=foto.get("qtd_domingo"),
+            auditar_fechamento=cargo["fechamento"],
+            continuidade=por_nome,
         ),
     }
 
 if salvar and gerada and grade_tela is not None:
     foto = gerada["parametros"]
-    st.session_state["diagnostico"] = {
+    st.session_state[f"diagnostico_{cargo['id']}"] = {
         "assinatura": _assinatura(gerada["grade"]),
         "resultado": diagnosticar_escala(
             grade_tela,
@@ -358,31 +648,36 @@ if salvar and gerada and grade_tela is not None:
             foto["ano"],
             foto["mes"],
             foto["travar"],
-            parametros["regras"],
+            regras,
             foto.get("min_fechamento"),
             foto.get("min_fechamento_domingo"),
             foto.get("simultaneos", 0),
             foto.get("simultaneos_domingo"),
+            jornada_min=foto["jornada_min"],
+            qtd_domingo=foto.get("qtd_domingo"),
+            auditar_fechamento=cargo["fechamento"],
+            continuidade=por_nome,
         ),
     }
-    codigo = salvar_escala(foto, grade_tela)
+    codigo, substituiu = salvar_escala(foto, grade_tela)
     gerada["codigo"] = codigo
+    gerada["substituiu"] = substituiu
     gerada["nomes_salvos"] = list(nomes)
     gerada["grade_salva"] = gerada["grade"].copy()
-    st.session_state["escala_gerada"] = gerada
+    st.session_state[chave_gerada] = gerada
     st.rerun()
 
-gerada = st.session_state.get("escala_gerada")
+gerada = st.session_state.get(chave_gerada)
 if not gerada:
-    st.info("Gere a competência para revisar a grade e gravar um código.")
+    st.info(f"Gere a competência de {cargo['rotulo'].lower()} para revisar a grade e gravar um código.")
     st.stop()
 
 foto = gerada["parametros"]
 st.success(
-    f"Escala de {MESES[foto['mes'] - 1]} {foto['ano']} "
+    f"Escala de {cargo['rotulo'].lower()} de {MESES[foto['mes'] - 1]} {foto['ano']} "
     f"da filial {foto['id_loja']} ({foto['classificacao']})."
 )
-diagnostico = st.session_state.get("diagnostico")
+diagnostico = st.session_state.get(f"diagnostico_{cargo['id']}")
 if diagnostico and grade_tela is not None and diagnostico["assinatura"] == _assinatura(gerada["grade"]):
     _mostrar_diagnostico(diagnostico["resultado"])
 elif diagnostico:
@@ -391,3 +686,5 @@ elif diagnostico:
 if gerada.get("codigo") and ja_salva:
     st.caption("Código desta gravação")
     st.code(gerada["codigo"], language=None)
+    if gerada.get("substituiu"):
+        st.caption("Esta gravação substituiu a escala anterior da mesma filial, cargo e mês.")

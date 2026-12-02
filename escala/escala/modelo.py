@@ -8,9 +8,26 @@ from feriados import feriados_no_mes
 
 
 DIAS_SEMANA = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo']
-JORNADA = timedelta(hours=9, minutes=24)
-JORNADA_MIN = 9 * 60 + 24
+INTERVALO_MIN = 60
 FORMATO_HORA = "%H:%M"
+
+
+def minutos_da_jornada(horas_trabalho):
+    # O intervalo de 1 h entra na presença e só existe nos 5 dias trabalhados.
+    # 44 h de trabalho viram 8h48 + 1 h = 9h48 por turno, 49 h de presença na semana.
+    # 40 h viram 8 h + 1 h = 9 h por turno, 45 h de presença. Não são 51 h nem 47 h.
+    return (int(horas_trabalho) * 60) // 5 + INTERVALO_MIN
+
+
+def texto_presenca(minutos):
+    horas, resto = divmod(int(minutos), 60)
+    if resto:
+        return f"{horas}h{resto:02d}"
+    return f"{horas}h"
+
+
+JORNADA_MIN = minutos_da_jornada(44)
+JORNADA = timedelta(minutes=JORNADA_MIN)
 DESCANSO_MINIMO = 11 * 60
 # Folga entre a abertura e o último início. Abaixo disso o expediente cabe num turno.
 LIMIARES_TURNOS = ((180, 5), (270, 6), (360, 7))
@@ -132,6 +149,107 @@ REGRAS = [
     },
 ]
 
+# Valem para qualquer cargo. Pico, fim de semana e turno do início ficam no cargo.
+REGRAS_GERAIS = (
+    "um_turno_por_dia",
+    "loja_fechada",
+    "escala_5x2",
+    "descanso_11h",
+    "max_duas_folgas",
+    "feriado",
+    "pref_duas_folgas",
+    "pref_quinto_dia",
+)
+REGRAS_TRAVA = ("turno_mensal", "pref_turno_semanal")
+
+CARGOS = (
+    {
+        "id": "balconista",
+        "rotulo": "Balconistas",
+        "pessoa": "Balconista",
+        "horas_trabalho": 44,
+        "abertura": True,
+        "fechamento": True,
+        "simultaneos": True,
+        "domingo": True,
+        "pref_inicio": True,
+        "pico": True,
+        "fim_de_semana": True,
+        "padrao_qtd": 5,
+        "padrao_abertura": 1,
+        "padrao_fechamento": 1,
+        "padrao_simultaneos": 3,
+    },
+    {
+        "id": "fiscal",
+        "rotulo": "Fiscais de loja",
+        "pessoa": "Fiscal",
+        "horas_trabalho": 44,
+        "abertura": True,
+        "fechamento": True,
+        "simultaneos": True,
+        "domingo": False,
+        "pref_inicio": False,
+        "pico": False,
+        "fim_de_semana": False,
+        "padrao_qtd": 3,
+        "padrao_abertura": 1,
+        "padrao_fechamento": 1,
+        "padrao_simultaneos": 1,
+    },
+    {
+        "id": "lider",
+        "rotulo": "Líder de loja",
+        "pessoa": "Líder",
+        "horas_trabalho": 44,
+        "abertura": True,
+        "fechamento": True,
+        "simultaneos": True,
+        "domingo": False,
+        "pref_inicio": False,
+        "pico": False,
+        "fim_de_semana": False,
+        "padrao_qtd": 3,
+        "padrao_abertura": 1,
+        "padrao_fechamento": 1,
+        "padrao_simultaneos": 1,
+    },
+    {
+        "id": "farmaceutico",
+        "rotulo": "Farmacêuticos",
+        "pessoa": "Farmacêutico",
+        "horas_trabalho": 40,
+        "abertura": False,
+        "fechamento": False,
+        "simultaneos": True,
+        "domingo": False,
+        "pref_inicio": True,
+        "pico": False,
+        "fim_de_semana": False,
+        "padrao_qtd": 2,
+        "padrao_abertura": 0,
+        "padrao_fechamento": 0,
+        "padrao_simultaneos": 1,
+    },
+    {
+        "id": "operador",
+        "rotulo": "Operadores de loja",
+        "pessoa": "Operador",
+        "horas_trabalho": 44,
+        "abertura": True,
+        "fechamento": True,
+        "simultaneos": True,
+        "domingo": False,
+        "pref_inicio": True,
+        "pico": False,
+        "fim_de_semana": False,
+        "padrao_qtd": 3,
+        "padrao_abertura": 1,
+        "padrao_fechamento": 1,
+        "padrao_simultaneos": 1,
+    },
+)
+
 TABELA_SEG_SEX = {
     'A': ('06:00', '21:00'), 'B': ('06:00', '22:00'), 'C': ('06:00', '23:00'),
     'D': ('06:30', '21:00'), 'E': ('06:30', '22:00'), 'F': ('06:40', '20:00'),
@@ -174,10 +292,66 @@ def normalizar_regras(regras=None):
     return saida
 
 
-def quantidade_turnos(horario_abertura, horario_fechamento):
+def cargo_por_id(cargo_id):
+    for cargo in CARGOS:
+        if cargo["id"] == cargo_id:
+            return cargo
+    raise KeyError(cargo_id)
+
+
+def jornada_do_cargo(cargo):
+    return minutos_da_jornada(cargo["horas_trabalho"])
+
+
+def resumo_horas(cargo):
+    minutos = jornada_do_cargo(cargo)
+    presenca = texto_presenca(minutos)
+    trabalho = texto_presenca(minutos - INTERVALO_MIN)
+    semana = texto_presenca(minutos * 5)
+    return (
+        f"{cargo['horas_trabalho']} h de trabalho na semana, sem contar o intervalo. "
+        f"São 5 dias: cada turno longo é {trabalho} de trabalho mais 1 h de intervalo, "
+        f"presença de {presenca}. Cinco turnos longos somam {semana} de presença. "
+        f"O intervalo não existe no dia de folga. "
+        f"Se a loja abre menos que {presenca}, o turno vai da abertura ao fechamento."
+    )
+
+
+def regras_permitidas(cargo):
+    ids = set(REGRAS_GERAIS) | set(REGRAS_TRAVA)
+    if cargo["pref_inicio"]:
+        ids.add("pref_inicio")
+    if cargo["pico"]:
+        ids.update(("dia_pico", "pref_pico"))
+    if cargo["fim_de_semana"]:
+        ids.add("pref_fim_de_semana")
+    return ids
+
+
+def regras_extras(cargo):
+    permitidas = regras_permitidas(cargo) - set(REGRAS_GERAIS)
+    return [regra for regra in REGRAS if regra["id"] in permitidas]
+
+
+def regras_aplicaveis(cargo, regras=None):
+    saida = normalizar_regras(regras)
+    permitidas = regras_permitidas(cargo)
+    for chave in saida:
+        if chave not in permitidas:
+            saida[chave] = False
+    return saida
+
+
+def _minutos_jornada(jornada_min):
+    if jornada_min is None:
+        return JORNADA_MIN
+    return int(jornada_min)
+
+
+def quantidade_turnos(horario_abertura, horario_fechamento, jornada_min=None):
     abertura = datetime.strptime(horario_abertura, FORMATO_HORA)
     fechamento = datetime.strptime(horario_fechamento, FORMATO_HORA)
-    folga = int((fechamento - abertura).total_seconds() // 60) - JORNADA_MIN
+    folga = int((fechamento - abertura).total_seconds() // 60) - _minutos_jornada(jornada_min)
     if folga <= 0:
         return 1
     for limite, quantidade in LIMIARES_TURNOS:
@@ -208,13 +382,14 @@ def _inicios_minutos(span, quantidade):
     return inicios
 
 
-def calcular_horarios_turnos(horario_abertura, horario_fechamento):
+def calcular_horarios_turnos(horario_abertura, horario_fechamento, jornada_min=None):
+    jornada = _minutos_jornada(jornada_min)
     abertura = datetime.strptime(horario_abertura, FORMATO_HORA)
     fechamento = datetime.strptime(horario_fechamento, FORMATO_HORA)
-    span = int((fechamento - abertura).total_seconds() // 60) - JORNADA_MIN
+    span = int((fechamento - abertura).total_seconds() // 60) - jornada
     if span < 0:
         span = 0
-    quantidade = quantidade_turnos(horario_abertura, horario_fechamento)
+    quantidade = quantidade_turnos(horario_abertura, horario_fechamento, jornada)
 
     def faixa(inicio, fim):
         return f"{inicio.strftime(FORMATO_HORA)} às {fim.strftime(FORMATO_HORA)}"
@@ -224,22 +399,22 @@ def calcular_horarios_turnos(horario_abertura, horario_fechamento):
     turnos = {}
     for indice, deslocamento in enumerate(_inicios_minutos(span, quantidade), start=1):
         inicio = abertura + timedelta(minutes=deslocamento)
-        fim = min(inicio + JORNADA, fechamento)
+        fim = min(inicio + timedelta(minutes=jornada), fechamento)
         turnos[f"T{indice}"] = faixa(inicio, fim)
     return turnos
 
 
-def expediente_tem_um_turno(horario_abertura, horario_fechamento):
-    return quantidade_turnos(horario_abertura, horario_fechamento) == 1
+def expediente_tem_um_turno(horario_abertura, horario_fechamento, jornada_min=None):
+    return quantidade_turnos(horario_abertura, horario_fechamento, jornada_min) == 1
 
 
-def turnos_do_horario(horario, regras=None):
+def turnos_do_horario(horario, regras=None, jornada_min=None):
     if horario is None:
         ativas = normalizar_regras(regras)
         if ativas["loja_fechada"]:
             return []
         return ["T1"]
-    return list(calcular_horarios_turnos(horario[0], horario[1]))
+    return list(calcular_horarios_turnos(horario[0], horario[1], jornada_min))
 
 
 def texto_expediente(horario):
@@ -257,7 +432,7 @@ def legenda_letras(classificacao):
     )
 
 
-def legenda_turnos(classificacao):
+def legenda_turnos(classificacao, jornada_min=None):
     horarios = decodificar_classificacao(classificacao)
     blocos = (
         ("Segunda a sexta", horarios["Segunda"]),
@@ -269,7 +444,7 @@ def legenda_turnos(classificacao):
         if faixa is None:
             partes.append(f"**{nome}:** fechada")
             continue
-        turnos = calcular_horarios_turnos(faixa[0], faixa[1])
+        turnos = calcular_horarios_turnos(faixa[0], faixa[1], jornada_min)
         linhas = [f"**{nome}** ({texto_expediente(faixa)}) — {len(turnos)} turno(s)"]
         codigos = list(turnos)
         for codigo, horario_turno in turnos.items():
@@ -291,8 +466,8 @@ def _minutos(hhmm):
     return int(hora) * 60 + int(minuto)
 
 
-def turnos_que_cobrem_o_meio(horario_abertura, horario_fechamento):
-    intervalos = intervalos_turnos(horario_abertura, horario_fechamento)
+def turnos_que_cobrem_o_meio(horario_abertura, horario_fechamento, jornada_min=None):
+    intervalos = intervalos_turnos(horario_abertura, horario_fechamento, jornada_min)
     meio = (_minutos(horario_abertura) + _minutos(horario_fechamento)) / 2
     return [
         turno
@@ -301,8 +476,8 @@ def turnos_que_cobrem_o_meio(horario_abertura, horario_fechamento):
     ]
 
 
-def intervalos_turnos(horario_abertura, horario_fechamento):
-    faixas = calcular_horarios_turnos(horario_abertura, horario_fechamento)
+def intervalos_turnos(horario_abertura, horario_fechamento, jornada_min=None):
+    faixas = calcular_horarios_turnos(horario_abertura, horario_fechamento, jornada_min)
     intervalos = {}
     for turno, texto in faixas.items():
         inicio, fim = texto.split(" às ")
@@ -310,7 +485,7 @@ def intervalos_turnos(horario_abertura, horario_fechamento):
     return intervalos
 
 
-def pares_sem_descanso(horarios_loja):
+def pares_sem_descanso(horarios_loja, jornada_min=None):
     pares = []
     for indice, nome in enumerate(DIAS_SEMANA):
         seguinte = DIAS_SEMANA[(indice + 1) % 7]
@@ -318,8 +493,8 @@ def pares_sem_descanso(horarios_loja):
         proximo = horarios_loja[seguinte]
         if atual is None or proximo is None:
             continue
-        turnos_atual = intervalos_turnos(atual[0], atual[1])
-        turnos_proximo = intervalos_turnos(proximo[0], proximo[1])
+        turnos_atual = intervalos_turnos(atual[0], atual[1], jornada_min)
+        turnos_proximo = intervalos_turnos(proximo[0], proximo[1], jornada_min)
         for turno, (_, fim) in turnos_atual.items():
             for turno_seguinte, (inicio, _) in turnos_proximo.items():
                 if (24 * 60 - fim) + inicio < DESCANSO_MINIMO:
@@ -334,6 +509,8 @@ def validar_parametros(
     dia_pico,
     min_fechamento,
     min_fechamento_domingo,
+    qtd_domingo=None,
+    exigir_pico=True,
 ):
     domingo_aberto = horarios_loja['Domingo'] is not None
     if domingo_aberto:
@@ -347,8 +524,15 @@ def validar_parametros(
             raise ValueError(
                 "O fechamento de domingo não pode ser maior que o fechamento de segunda a sábado."
             )
-    if horarios_loja[dia_pico] is None:
-        raise ValueError("O dia de pico cai num dia em que a filial está fechada.")
+        if qtd_domingo is not None and (
+            qtd_domingo < min_simultaneos_domingo or qtd_domingo < min_fechamento_domingo
+        ):
+            raise ValueError(
+                "Os disponíveis no domingo não cobrem a abertura ou o fechamento desse dia."
+            )
+    if exigir_pico:
+        if dia_pico not in horarios_loja or horarios_loja[dia_pico] is None:
+            raise ValueError("O dia de pico cai num dia em que a filial está fechada.")
     return domingo_aberto
 
 
@@ -360,12 +544,12 @@ def alvo_do_meio(nome, eh_feriado, domingo_aberto, simultaneos, simultaneos_domi
     return simultaneos
 
 
-def termo_meio(model, x, balconistas, dia, turnos_disponiveis, horario, alvo, nome):
+def termo_meio(model, x, balconistas, dia, turnos_disponiveis, horario, alvo, nome, jornada_min=None):
     if horario is None or not alvo:
         return None
     cobrem = [
         turno
-        for turno in turnos_que_cobrem_o_meio(horario[0], horario[1])
+        for turno in turnos_que_cobrem_o_meio(horario[0], horario[1], jornada_min)
         if turno in turnos_disponiveis
     ]
     if not cobrem:
@@ -576,12 +760,12 @@ def _codigo_dia(solver, x, balconista, dia, turnos):
     return "F"
 
 
-def detalhe_do_dia(classificacao, data, regras=None):
+def detalhe_do_dia(classificacao, data, regras=None, jornada_min=None):
     horarios = decodificar_classificacao(classificacao)
     nome = DIAS_SEMANA[data.weekday()]
     horario = horarios[nome]
-    turnos = turnos_do_horario(horario, regras)
-    faixas = calcular_horarios_turnos(horario[0], horario[1]) if horario else {}
+    turnos = turnos_do_horario(horario, regras, jornada_min)
+    faixas = calcular_horarios_turnos(horario[0], horario[1], jornada_min) if horario else {}
     return {
         "nome": nome,
         "horario": horario,
@@ -589,6 +773,78 @@ def detalhe_do_dia(classificacao, data, regras=None):
         "faixas": faixas,
         "opcoes": (turnos + ["F"]) if turnos else ["F"],
     }
+
+
+def mes_anterior(ano, mes):
+    if int(mes) == 1:
+        return int(ano) - 1, 12
+    return int(ano), int(mes) - 1
+
+
+def _nome_chave(nome):
+    return " ".join(str(nome).strip().casefold().split())
+
+
+def _celula_folga(valor):
+    if valor is None:
+        return True
+    texto = str(valor).strip()
+    return texto in ("", "F", "FOLGA") or texto.startswith("FOLGA")
+
+
+def _celula_trabalho(valor):
+    if valor is None:
+        return False
+    texto = str(valor).strip()
+    return bool(texto) and not _celula_folga(texto)
+
+
+def continuidade_por_nome(grade, ano, mes, nomes):
+    # Cada linha salva casa com um nome atual e não serve duas vezes.
+    if grade is None or not len(grade) or not nomes:
+        return {}
+    disponiveis = []
+    for _, serie in grade.iterrows():
+        dias = {}
+        for coluna in grade.columns:
+            if coluna == "Balconista":
+                continue
+            dias[date(int(ano), int(mes), int(coluna))] = str(serie[coluna]).strip()
+        disponiveis.append((_nome_chave(serie["Balconista"]), dias))
+    casados = {}
+    for nome in nomes:
+        chave = _nome_chave(nome)
+        for indice, (anterior, dias) in enumerate(disponiveis):
+            if anterior != chave:
+                continue
+            casados[nome] = dias
+            disponiveis.pop(indice)
+            break
+    return casados
+
+
+def continuidade_por_id(por_nome, nomes):
+    saida = {}
+    for indice, nome in enumerate(nomes, 1):
+        dias = por_nome.get(nome)
+        if dias:
+            saida[f"Balconista_{indice}"] = dias
+    return saida
+
+
+def _fds_no_passado(passado, sabado, domingo, domingo_aberto):
+    if passado is None:
+        return None
+    if not domingo_aberto:
+        valor = passado.get(sabado)
+        if valor is None:
+            return None
+        return _celula_folga(valor)
+    sabado_valor = passado.get(sabado)
+    domingo_valor = passado.get(domingo)
+    if sabado_valor is None or domingo_valor is None:
+        return None
+    return _celula_folga(sabado_valor) and _celula_folga(domingo_valor)
 
 
 def gerar_escala_mensal(
@@ -607,10 +863,15 @@ def gerar_escala_mensal(
     min_fechamento_domingo=None,
     simultaneos=0,
     simultaneos_domingo=None,
+    jornada_min=None,
+    qtd_domingo=None,
+    rotulo_equipe="balconistas",
+    continuidade=None,
 ):
     if travar not in ("semanal", "mensal"):
         raise ValueError("O travamento da escala é semanal ou mensal.")
     regras = normalizar_regras(regras)
+    jornada_min = _minutos_jornada(jornada_min)
     if min_fechamento is None:
         min_fechamento = min_simultaneos
     if min_fechamento_domingo is None:
@@ -624,6 +885,8 @@ def gerar_escala_mensal(
         dia_pico,
         min_fechamento,
         min_fechamento_domingo,
+        qtd_domingo,
+        bool(regras["dia_pico"] or regras["pref_pico"]),
     )
     datas = [
         date(ano, mes, dia)
@@ -631,7 +894,7 @@ def gerar_escala_mensal(
     ]
     no_mes = set(datas)
     semanas = _semanas_do_mes(ano, mes)
-    indice_pico = DIAS_SEMANA.index(dia_pico)
+    indice_pico = DIAS_SEMANA.index(dia_pico) if dia_pico in DIAS_SEMANA else -1
     minimo_pico = min_simultaneos_domingo if dia_pico == 'Domingo' else min_simultaneos
     feriados_mes = {dia for dia, _nome in feriados_no_mes(ano, mes)}
     feriados_abertos = [
@@ -650,7 +913,7 @@ def gerar_escala_mensal(
         and bool(feriados_abertos)
     )
     turnos_por_data = {
-        dia: turnos_do_horario(horarios_loja[DIAS_SEMANA[dia.weekday()]], regras)
+        dia: turnos_do_horario(horarios_loja[DIAS_SEMANA[dia.weekday()]], regras, jornada_min)
         for dia in datas
     }
 
@@ -693,17 +956,44 @@ def gerar_escala_mensal(
         if len(turnos) > 1:
             model.Add(sum(x[(b, dia, turnos[-1])] for b in balconistas) >= fechamento)
 
+    primeiro = datas[0]
+    antes = {}
+    if continuidade:
+        for pessoa, dias in continuidade.items():
+            recorte = {
+                dia: valor
+                for dia, valor in dias.items()
+                if isinstance(dia, date) and dia < primeiro
+            }
+            if recorte:
+                antes[pessoa] = recorte
+
     for semana in semanas:
         dias_semana = [dia for dia in semana if dia in no_mes]
-        if len(dias_semana) != 7:
-            continue
+        dias_antes = [dia for dia in semana if dia < primeiro]
         if not regras["escala_5x2"]:
             continue
         if folga_extra and dias_semana == dias_fracos:
             continue
+        if len(dias_semana) == 7:
+            for balconista in balconistas:
+                variaveis = [var for dia in dias_semana for var in vars_pessoa_dia(balconista, dia)]
+                model.Add(sum(variaveis) == 5)
+            continue
+        if not dias_antes:
+            continue
         for balconista in balconistas:
+            passado = antes.get(balconista)
+            if not passado or any(dia not in passado for dia in dias_antes):
+                continue
+            trabalhos_antes = sum(1 for dia in dias_antes if _celula_trabalho(passado[dia]))
+            if trabalhos_antes > 5:
+                raise ValueError(
+                    f"A semana de {dias_antes[0].strftime('%d/%m')} já tem {trabalhos_antes} "
+                    "turnos no mês anterior. A semana completa pede 5."
+                )
             variaveis = [var for dia in dias_semana for var in vars_pessoa_dia(balconista, dia)]
-            model.Add(sum(variaveis) == 5)
+            model.Add(sum(variaveis) == 5 - trabalhos_antes)
 
     if folga_extra:
         for balconista in balconistas:
@@ -721,6 +1011,13 @@ def gerar_escala_mensal(
         if not variaveis:
             return 0
         return sum(variaveis)
+
+    if qtd_domingo is not None:
+        for dia in datas:
+            nome = DIAS_SEMANA[dia.weekday()]
+            if nome != "Domingo" or horarios_loja[nome] is None:
+                continue
+            model.Add(pessoas_no_dia(dia) <= int(qtd_domingo))
 
     picos = []
     empates = []
@@ -758,7 +1055,7 @@ def gerar_escala_mensal(
                 continue
             nome = DIAS_SEMANA[dia.weekday()]
             nome_seguinte = DIAS_SEMANA[seguinte.weekday()]
-            for nome_atual, turno, nome_prox, turno_seguinte in pares_sem_descanso(horarios_loja):
+            for nome_atual, turno, nome_prox, turno_seguinte in pares_sem_descanso(horarios_loja, jornada_min):
                 if nome_atual != nome or nome_prox != nome_seguinte:
                     continue
                 if turno not in turnos_por_data[dia] or turno_seguinte not in turnos_por_data[seguinte]:
@@ -767,6 +1064,23 @@ def gerar_escala_mensal(
                     model.Add(
                         x[(balconista, dia, turno)] + x[(balconista, seguinte, turno_seguinte)] <= 1
                     )
+        vespera = primeiro - timedelta(days=1)
+        nome_vespera = DIAS_SEMANA[vespera.weekday()]
+        nome_primeiro = DIAS_SEMANA[primeiro.weekday()]
+        for balconista, passado in antes.items():
+            if balconista not in balconistas:
+                continue
+            valor = passado.get(vespera)
+            if not _celula_trabalho(valor):
+                continue
+            for nome_atual, turno, nome_prox, turno_seguinte in pares_sem_descanso(horarios_loja, jornada_min):
+                if nome_atual != nome_vespera or turno != valor or nome_prox != nome_primeiro:
+                    continue
+                if turno_seguinte not in turnos_por_data.get(primeiro, []):
+                    continue
+                if (balconista, primeiro, turno_seguinte) not in x:
+                    continue
+                model.Add(x[(balconista, primeiro, turno_seguinte)] == 0)
 
     # No máximo duas folgas seguidas, no mês inteiro. A virada da semana também conta.
     folga_dia = {}
@@ -785,6 +1099,24 @@ def gerar_escala_mensal(
             for indice in range(len(datas) - 2):
                 janela = datas[indice:indice + 3]
                 model.Add(sum(folga_dia[(balconista, dia)] for dia in janela) <= 2)
+        for balconista, passado in antes.items():
+            if balconista not in balconistas:
+                continue
+            for deslocamento in (2, 1):
+                inicio = primeiro - timedelta(days=deslocamento)
+                janela = [inicio + timedelta(days=i) for i in range(3)]
+                if any(dia < primeiro and dia not in passado for dia in janela):
+                    continue
+                constante = 0
+                termos = []
+                for dia in janela:
+                    if dia < primeiro:
+                        if _celula_folga(passado[dia]):
+                            constante += 1
+                    elif (balconista, dia) in folga_dia:
+                        termos.append(folga_dia[(balconista, dia)])
+                if termos and constante <= 2:
+                    model.Add(sum(termos) <= 2 - constante)
 
     # Cada par de duas folgas seguidas entra no objetivo. Isolar a folga pesa mais que o fim de semana.
     duas_seguidas = []
@@ -798,10 +1130,18 @@ def gerar_escala_mensal(
                 model.Add(soma == 2).OnlyEnforceIf(par)
                 model.Add(soma <= 1).OnlyEnforceIf(par.Not())
                 duas_seguidas.append(par)
+        vespera = primeiro - timedelta(days=1)
+        for balconista, passado in antes.items():
+            if balconista not in balconistas or not _celula_folga(passado.get(vespera)):
+                continue
+            if (balconista, primeiro) not in folga_dia:
+                continue
+            duas_seguidas.append(folga_dia[(balconista, primeiro)])
 
     # Folga de fim de semana é preferência. Domingo fechado fica fixo para todo mundo.
     folgas_por_pessoa = {balconista: [] for balconista in balconistas}
     rotulos_fds = []
+    ancora_fds = None
     if regras["pref_fim_de_semana"]:
         for semana in semanas:
             sabado = semana[5]
@@ -815,6 +1155,8 @@ def gerar_escala_mensal(
                     continue
                 rotulo = f"{sabado.strftime('%d/%m')}–{domingo.strftime('%d/%m')}"
             rotulos_fds.append(rotulo)
+            if ancora_fds is None:
+                ancora_fds = (sabado, domingo)
             for balconista in balconistas:
                 if domingo_aberto:
                     variaveis = vars_pessoa_dia(balconista, sabado) + vars_pessoa_dia(balconista, domingo)
@@ -838,6 +1180,31 @@ def gerar_escala_mensal(
             model.Add(anterior + atual == 2).OnlyEnforceIf(seguido)
             model.Add(anterior + atual <= 1).OnlyEnforceIf(seguido.Not())
             seguidos.append(seguido)
+
+    if regras["pref_fim_de_semana"] and ancora_fds and antes:
+        sabado_prev = ancora_fds[0] - timedelta(days=7)
+        domingo_prev = ancora_fds[1] - timedelta(days=7)
+        for balconista, folgas in folgas_por_pessoa.items():
+            if not folgas or balconista not in antes:
+                continue
+            passado = antes[balconista]
+            if domingo_prev < primeiro:
+                if _fds_no_passado(passado, sabado_prev, domingo_prev, domingo_aberto) is True:
+                    seguidos.append(folgas[0])
+                continue
+            if sabado_prev not in passado or not _celula_folga(passado[sabado_prev]):
+                continue
+            vars_domingo = vars_pessoa_dia(balconista, domingo_prev)
+            if not vars_domingo:
+                seguidos.append(folgas[0])
+                continue
+            folga_domingo = model.NewBoolVar(f"folga_domingo_antes_{balconista}")
+            model.Add(sum(vars_domingo) == 0).OnlyEnforceIf(folga_domingo)
+            model.Add(sum(vars_domingo) >= 1).OnlyEnforceIf(folga_domingo.Not())
+            par = model.NewBoolVar(f"fds_antes_{balconista}")
+            model.AddBoolAnd([folga_domingo, folgas[0]]).OnlyEnforceIf(par)
+            model.AddBoolOr([folga_domingo.Not(), folgas[0].Not()]).OnlyEnforceIf(par.Not())
+            seguidos.append(par)
 
     teto_folga = None
     if regras["pref_fim_de_semana"] and len(rotulos_fds) >= 2:
@@ -874,20 +1241,34 @@ def gerar_escala_mensal(
     elif regras["pref_turno_semanal"]:
         for indice_semana, semana in enumerate(semanas):
             dias_uteis = [dia for dia in semana[:5] if dia in no_mes]
-            if len(dias_uteis) < 2:
+            dias_uteis_antes = [dia for dia in semana[:5] if dia < primeiro]
+            if not dias_uteis:
                 continue
             turnos_uteis = turnos_por_data[dias_uteis[0]]
             for balconista in balconistas:
+                passado = antes.get(balconista, {})
+                turnos_fixos = set()
+                if passado and all(dia in passado for dia in dias_uteis_antes):
+                    turnos_fixos = {
+                        passado[dia]
+                        for dia in dias_uteis_antes
+                        if _celula_trabalho(passado[dia]) and passado[dia] in turnos_uteis
+                    }
+                if len(dias_uteis) < 2 and not turnos_fixos:
+                    continue
                 for turno in turnos_uteis:
                     presentes = [
                         x[(balconista, dia, turno)]
                         for dia in dias_uteis
                         if turno in turnos_por_data[dia]
                     ]
-                    if not presentes:
+                    if not presentes and turno not in turnos_fixos:
                         continue
                     usa = model.NewBoolVar(f"usa_{balconista}_{indice_semana}_{turno}")
-                    model.AddMaxEquality(usa, presentes)
+                    if turno in turnos_fixos:
+                        model.Add(usa == 1)
+                    else:
+                        model.AddMaxEquality(usa, presentes)
                     escalas_usadas.append(usa)
 
     termos = []
@@ -951,6 +1332,7 @@ def gerar_escala_mensal(
                 simultaneos_domingo,
             ),
             dia.isoformat(),
+            jornada_min,
         )
         if termo is not None:
             termos.append(termo * -PESO_SIMULTANEO)
@@ -964,11 +1346,13 @@ def gerar_escala_mensal(
             "O mês não fechou no tempo limite. Gere de novo ou reduza a equipe."
         )
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        complemento = ""
+        if antes:
+            complemento = " O mês anterior entra nessa conta para quem tem o mesmo nome."
         raise ValueError(
-            f"Inviável matematicamente. Com {qtd_balconistas} balconistas, "
-            "a cobertura, a escala 5x2, o dia de pico, as 11 horas de descanso, "
-            "o limite de duas folgas seguidas, a folga extra do feriado "
-            "ou o turno travado no mês não fecham."
+            f"Inviável matematicamente para {rotulo_equipe}. "
+            f"Com {qtd_balconistas} pessoas, a cobertura e as regras ligadas não fecham."
+            f"{complemento}"
         )
 
     linhas = []
@@ -1013,8 +1397,13 @@ def diagnosticar_escala(
     min_fechamento_domingo=None,
     simultaneos=0,
     simultaneos_domingo=None,
+    jornada_min=None,
+    qtd_domingo=None,
+    auditar_fechamento=True,
+    continuidade=None,
 ):
     regras = normalizar_regras(regras)
+    jornada_min = _minutos_jornada(jornada_min)
     if min_fechamento is None:
         min_fechamento = min_simultaneos
     if min_fechamento_domingo is None:
@@ -1043,7 +1432,7 @@ def diagnosticar_escala(
         and len(dias_fracos) == 7
         and bool(feriados_abertos)
     )
-    detalhes = {dia: detalhe_do_dia(classificacao, dia, regras) for dia in datas}
+    detalhes = {dia: detalhe_do_dia(classificacao, dia, regras, jornada_min) for dia in datas}
     erros = []
     avisos = []
     notas = []
@@ -1080,21 +1469,49 @@ def diagnosticar_escala(
             linha[dia] = valor
         grade_ok.append((nome, linha))
 
+    primeiro = datas[0]
+    antes = {}
+    if continuidade:
+        for nome, dias in continuidade.items():
+            recorte = {
+                dia: valor
+                for dia, valor in dias.items()
+                if isinstance(dia, date) and dia < primeiro
+            }
+            if recorte:
+                antes[_nome_chave(nome)] = recorte
+
     if regras["escala_5x2"] or folga_extra:
         for semana in semanas:
             dias_semana = [dia for dia in semana if dia in no_mes]
-            if len(dias_semana) != 7:
-                continue
+            dias_antes = [dia for dia in semana if dia < primeiro]
             if folga_extra and dias_semana == dias_fracos:
                 continue
             if not regras["escala_5x2"]:
                 continue
-            inicio, fim = _data_curta(dias_semana[0]), _data_curta(dias_semana[-1])
+            if len(dias_semana) == 7:
+                inicio, fim = _data_curta(dias_semana[0]), _data_curta(dias_semana[-1])
+                for nome, linha in grade_ok:
+                    trabalhos = sum(1 for dia in dias_semana if linha[dia] not in ("", "F"))
+                    if trabalhos != 5:
+                        erros.append(
+                            f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}. A semana completa pede 5."
+                        )
+                continue
+            if not dias_antes:
+                continue
+            inicio = _data_curta(dias_antes[0])
+            fim = _data_curta(dias_semana[-1])
             for nome, linha in grade_ok:
-                trabalhos = sum(1 for dia in dias_semana if linha[dia] not in ("", "F"))
+                passado = antes.get(_nome_chave(nome))
+                if not passado or any(dia not in passado for dia in dias_antes):
+                    continue
+                trabalhos = sum(1 for dia in dias_antes if _celula_trabalho(passado[dia]))
+                trabalhos += sum(1 for dia in dias_semana if linha[dia] not in ("", "F"))
                 if trabalhos != 5:
                     erros.append(
-                        f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}. A semana completa pede 5."
+                        f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}, "
+                        "contando o mês anterior. A semana completa pede 5."
                     )
 
     if folga_extra:
@@ -1144,7 +1561,7 @@ def diagnosticar_escala(
                 simultaneos,
                 simultaneos_domingo,
             )
-            cobrem = set(turnos_que_cobrem_o_meio(detalhe["horario"][0], detalhe["horario"][1]))
+            cobrem = set(turnos_que_cobrem_o_meio(detalhe["horario"][0], detalhe["horario"][1], jornada_min))
             no_meio = sum(1 for _, linha in grade_ok if linha[dia] in cobrem)
             if alvo and no_meio < alvo:
                 abaixo_meio.append(f"{_data_curta(dia)} ({no_meio}/{alvo})")
@@ -1154,7 +1571,18 @@ def diagnosticar_escala(
             f"{len(abaixo_meio)} dia(s) ficaram abaixo dos simultâneos no meio do expediente: {amostra}."
         )
 
-    if regras["dia_pico"]:
+    if qtd_domingo is not None:
+        for dia in datas:
+            if DIAS_SEMANA[dia.weekday()] != "Domingo" or detalhes[dia]["horario"] is None:
+                continue
+            presentes = sum(1 for _, linha in grade_ok if linha[dia] not in ("", "F"))
+            if presentes > int(qtd_domingo):
+                erros.append(
+                    f"{_data_curta(dia)}: {presentes} pessoa(s) no domingo. "
+                    f"Os disponíveis nesse dia são {int(qtd_domingo)}."
+                )
+
+    if regras["dia_pico"] and dia_pico in DIAS_SEMANA:
         indice_pico = DIAS_SEMANA.index(dia_pico)
         minimo_pico = min_simultaneos_domingo if dia_pico == "Domingo" else min_simultaneos
         for semana in semanas:
@@ -1196,6 +1624,31 @@ def diagnosticar_escala(
                         f"{nome}: {turno} em {_data_curta(dia)} e {turno_seguinte} em "
                         f"{_data_curta(seguinte)} não deixam 11 horas de descanso."
                     )
+        vespera = primeiro - timedelta(days=1)
+        nome_vespera = DIAS_SEMANA[vespera.weekday()]
+        for nome, linha in grade_ok:
+            passado = antes.get(_nome_chave(nome))
+            if not passado:
+                continue
+            turno = passado.get(vespera)
+            turno_seguinte = linha[primeiro]
+            if not _celula_trabalho(turno) or turno_seguinte in ("", "F"):
+                continue
+            faixa_anterior = calcular_horarios_turnos(
+                horarios_loja[nome_vespera][0],
+                horarios_loja[nome_vespera][1],
+                jornada_min,
+            ) if horarios_loja[nome_vespera] else {}
+            faixa_atual = detalhes[primeiro]["faixas"]
+            if turno not in faixa_anterior or turno_seguinte not in faixa_atual:
+                continue
+            _, fim = faixa_anterior[turno].split(" às ")
+            inicio_turno, _ = faixa_atual[turno_seguinte].split(" às ")
+            if (24 * 60 - _minutos(fim)) + _minutos(inicio_turno) < DESCANSO_MINIMO:
+                erros.append(
+                    f"{nome}: {turno} em {_data_curta(vespera)} e {turno_seguinte} em "
+                    f"{_data_curta(primeiro)} não deixam 11 horas de descanso."
+                )
 
     if regras["max_duas_folgas"]:
         for nome, linha in grade_ok:
@@ -1204,6 +1657,25 @@ def diagnosticar_escala(
                 if all(linha[dia] == "F" for dia in janela):
                     datas_txt = ", ".join(_data_curta(dia) for dia in janela)
                     erros.append(f"{nome}: três folgas seguidas em {datas_txt}.")
+            passado = antes.get(_nome_chave(nome))
+            if not passado:
+                continue
+            for deslocamento in (2, 1):
+                inicio = primeiro - timedelta(days=deslocamento)
+                janela = [inicio + timedelta(days=i) for i in range(3)]
+                if any(dia < primeiro and dia not in passado for dia in janela):
+                    continue
+                folgas = 0
+                for dia in janela:
+                    if dia < primeiro:
+                        folgas += int(_celula_folga(passado[dia]))
+                    else:
+                        folgas += int(linha[dia] == "F")
+                if folgas >= 3:
+                    datas_txt = ", ".join(_data_curta(dia) for dia in janela)
+                    erros.append(
+                        f"{nome}: três folgas seguidas em {datas_txt}, contando o mês anterior."
+                    )
 
     if travar == "mensal" and regras["turno_mensal"]:
         for nome, linha in grade_ok:
@@ -1216,14 +1688,23 @@ def diagnosticar_escala(
     if travar == "semanal" and regras["pref_turno_semanal"]:
         for semana in semanas:
             dias_uteis = [dia for dia in semana[:5] if dia in no_mes]
-            if len(dias_uteis) < 2:
+            if not dias_uteis:
                 continue
             inicio = _data_curta(dias_uteis[0])
+            dias_uteis_antes = [dia for dia in semana[:5] if dia < primeiro]
             for nome, linha in grade_ok:
-                usados = sorted({linha[dia] for dia in dias_uteis if linha[dia] not in ("", "F")})
+                usados = {linha[dia] for dia in dias_uteis if linha[dia] not in ("", "F")}
+                passado = antes.get(_nome_chave(nome))
+                if passado and all(dia in passado for dia in dias_uteis_antes):
+                    usados.update(
+                        passado[dia]
+                        for dia in dias_uteis_antes
+                        if _celula_trabalho(passado[dia])
+                    )
                 if len(usados) > 1:
                     avisos.append(
-                        f"Preferência: {nome} muda de turno na semana de {inicio}: {', '.join(usados)}."
+                        f"Preferência: {nome} muda de turno na semana de {inicio}: "
+                        f"{', '.join(sorted(usados))}."
                     )
 
     if regras["pref_fim_de_semana"]:
@@ -1248,6 +1729,40 @@ def diagnosticar_escala(
                     avisos.append(
                         f"Preferência: {nome} folga em dois fins de semana seguidos ({anterior} e {atual})."
                     )
+        if marcadores and antes:
+            primeiro_rotulo = marcadores[0][0]
+            # O fim de semana anterior ao primeiro que cai inteiro neste mês.
+            for semana in semanas:
+                sabado, domingo = semana[5], semana[6]
+                if not domingo_aberto and sabado in no_mes:
+                    ancora = (sabado, domingo)
+                    break
+                if domingo_aberto and sabado in no_mes and domingo in no_mes:
+                    ancora = (sabado, domingo)
+                    break
+            else:
+                ancora = None
+            if ancora is not None:
+                sabado_prev = ancora[0] - timedelta(days=7)
+                domingo_prev = ancora[1] - timedelta(days=7)
+                for nome, linha in grade_ok:
+                    passado = antes.get(_nome_chave(nome))
+                    if not passado:
+                        continue
+                    if domingo_prev < primeiro:
+                        folga_antes = _fds_no_passado(
+                            passado, sabado_prev, domingo_prev, domingo_aberto
+                        )
+                    elif sabado_prev in passado and _celula_folga(passado[sabado_prev]):
+                        folga_antes = linha[domingo_prev] == "F"
+                    else:
+                        folga_antes = False
+                    if folga_antes and marcadores[0][1](linha):
+                        avisos.append(
+                            "Preferência: "
+                            f"{nome} folga em dois fins de semana seguidos "
+                            f"(mês anterior e {primeiro_rotulo})."
+                        )
 
     quinto = quinto_dia_util(ano, mes)
     if (
@@ -1262,7 +1777,7 @@ def diagnosticar_escala(
                 f"{_data_curta(quinto)}: {', '.join(folgaram)}."
             )
 
-    if regras["pref_pico"]:
+    if regras["pref_pico"] and dia_pico in DIAS_SEMANA:
         indice_pico = DIAS_SEMANA.index(dia_pico)
         for semana in semanas:
             dias_semana = [dia for dia in semana if dia in no_mes]
@@ -1278,7 +1793,7 @@ def diagnosticar_escala(
                     f"Preferência: {_data_curta(dia_do_pico)} é dia de pico e ninguém ficou em {turno_pico}."
                 )
 
-    if regras["pref_inicio"]:
+    if regras["pref_inicio"] and auditar_fechamento:
         for dia in datas:
             detalhe = detalhes[dia]
             if detalhe["horario"] is None or len(detalhe["turnos"]) < 2:

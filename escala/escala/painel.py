@@ -5,7 +5,15 @@ import streamlit as st
 
 from datalake import carregar_bases, montar_referencia
 from feriados import feriados_no_mes
-from modelo import DIAS_SEMANA, REGRAS, decodificar_classificacao, legenda_letras, legenda_turnos, semana_fraca
+from modelo import (
+    DIAS_SEMANA,
+    REGRAS,
+    REGRAS_GERAIS,
+    decodificar_classificacao,
+    legenda_letras,
+    legenda_turnos,
+    semana_fraca,
+)
 
 
 ID_LOJA_CLASS = {
@@ -55,7 +63,7 @@ def estilo_escala(df):
     return df.style.map(colorir_celula, subset=colunas)
 
 
-def painel_loja(mensal=False):
+def painel_loja(mensal=False, equipe=True, mostrar_regras=None):
     st.sidebar.image(LOGO_DROGA_CLARA, width="stretch")
     st.sidebar.header("Parâmetros da loja")
     id_loja = st.sidebar.selectbox(
@@ -66,95 +74,98 @@ def painel_loja(mensal=False):
     st.sidebar.caption("Significado das letras")
     st.sidebar.markdown(legenda_letras(classificacao))
 
-    qtd_balconistas = st.sidebar.selectbox(
-        "Balconistas Disponíveis",
-        range(1, 21),
-        index=4,
-        key="qtd_balconistas",
-        persist_state="session",
-    )
-
-    abre_domingo = decodificar_classificacao(classificacao)['Domingo'] is not None
-    min_simultaneos = st.sidebar.selectbox(
-        "Balconistas na abertura",
-        range(0, 21),
-        index=1,
-        key="min_semana",
-        persist_state="session",
-        help="Quantas pessoas no T1. No dia que só tem um turno, vale este número.",
-    )
-    min_fechamento = st.sidebar.selectbox(
-        "Balconistas no fechamento",
-        range(0, 21),
-        index=1,
-        key="min_fechamento",
-        persist_state="session",
-        help="Quantas pessoas no último turno do dia. No dia que só tem T1, este número não entra.",
-    )
-    simultaneos = st.sidebar.selectbox(
-        "Balconistas simultâneos",
-        range(0, 21),
-        index=3,
-        key="simultaneos",
-        persist_state="session",
-        help=(
-            "Quantas pessoas ao mesmo tempo no meio do expediente. "
-            "A escala chega nesse número quando a 5x2 deixa. "
-            "Abertura e fechamento continuam nas pontas."
-        ),
-    )
-
+    qtd_balconistas = None
+    min_simultaneos = None
+    min_fechamento = None
+    simultaneos = None
     min_simultaneos_domingo = None
     min_fechamento_domingo = None
     simultaneos_domingo = None
-    if abre_domingo:
-        opcoes_abertura = list(range(0, min_simultaneos + 1))
-        atual_domingo = st.session_state.get("min_domingo")
-        if atual_domingo not in opcoes_abertura:
-            if isinstance(atual_domingo, int) and atual_domingo > opcoes_abertura[-1]:
-                st.session_state.min_domingo = opcoes_abertura[-1]
-            else:
-                st.session_state.min_domingo = opcoes_abertura[0]
-        min_simultaneos_domingo = st.sidebar.selectbox(
-            "Abertura no domingo",
-            opcoes_abertura,
-            key="min_domingo",
+    if equipe:
+        qtd_balconistas = st.sidebar.selectbox(
+            "Balconistas Disponíveis",
+            range(1, 21),
+            index=4,
+            key="qtd_balconistas",
             persist_state="session",
-            help="Pessoas no T1 de domingo. Não passa da abertura de segunda a sábado.",
         )
-        opcoes_fechamento = list(range(0, min_fechamento + 1))
-        atual_fechamento = st.session_state.get("min_fechamento_domingo")
-        if atual_fechamento not in opcoes_fechamento:
-            if isinstance(atual_fechamento, int) and atual_fechamento > opcoes_fechamento[-1]:
-                st.session_state.min_fechamento_domingo = opcoes_fechamento[-1]
-            else:
-                st.session_state.min_fechamento_domingo = opcoes_fechamento[0]
-        min_fechamento_domingo = st.sidebar.selectbox(
-            "Fechamento no domingo",
-            opcoes_fechamento,
-            key="min_fechamento_domingo",
+        abre_domingo = decodificar_classificacao(classificacao)["Domingo"] is not None
+        min_simultaneos = st.sidebar.selectbox(
+            "Balconistas na abertura",
+            range(0, 21),
+            index=1,
+            key="min_semana",
             persist_state="session",
-            help="Pessoas no último turno de domingo. Não passa do fechamento de segunda a sábado.",
+            help="Quantas pessoas no T1. No dia que só tem um turno, vale este número.",
         )
-        opcoes_simultaneos = list(range(0, simultaneos + 1))
-        if (
-            "simultaneos_domingo" in st.session_state
-            and st.session_state["simultaneos_domingo"] not in opcoes_simultaneos
-        ):
-            del st.session_state["simultaneos_domingo"]
-        escolha_domingo = {}
-        if "simultaneos_domingo" not in st.session_state:
-            escolha_domingo["index"] = len(opcoes_simultaneos) - 1
-        simultaneos_domingo = st.sidebar.selectbox(
-            "Simultâneos no domingo",
-            opcoes_simultaneos,
-            key="simultaneos_domingo",
+        min_fechamento = st.sidebar.selectbox(
+            "Balconistas no fechamento",
+            range(0, 21),
+            index=1,
+            key="min_fechamento",
             persist_state="session",
-            help="Pessoas ao mesmo tempo no meio do domingo. Não passa do simultâneo de segunda a sábado.",
-            **escolha_domingo,
+            help="Quantas pessoas no último turno do dia. No dia que só tem T1, este número não entra.",
         )
-    else:
-        st.sidebar.caption("Esta filial não abre no domingo.")
+        simultaneos = st.sidebar.selectbox(
+            "Balconistas simultâneos",
+            range(0, 21),
+            index=3,
+            key="simultaneos",
+            persist_state="session",
+            help=(
+                "Quantas pessoas ao mesmo tempo no meio do expediente. "
+                "A escala chega nesse número quando a 5x2 deixa. "
+                "Abertura e fechamento continuam nas pontas."
+            ),
+        )
+        if abre_domingo:
+            opcoes_abertura = list(range(0, min_simultaneos + 1))
+            atual_domingo = st.session_state.get("min_domingo")
+            if atual_domingo not in opcoes_abertura:
+                if isinstance(atual_domingo, int) and atual_domingo > opcoes_abertura[-1]:
+                    st.session_state.min_domingo = opcoes_abertura[-1]
+                else:
+                    st.session_state.min_domingo = opcoes_abertura[0]
+            min_simultaneos_domingo = st.sidebar.selectbox(
+                "Abertura no domingo",
+                opcoes_abertura,
+                key="min_domingo",
+                persist_state="session",
+                help="Pessoas no T1 de domingo. Não passa da abertura de segunda a sábado.",
+            )
+            opcoes_fechamento = list(range(0, min_fechamento + 1))
+            atual_fechamento = st.session_state.get("min_fechamento_domingo")
+            if atual_fechamento not in opcoes_fechamento:
+                if isinstance(atual_fechamento, int) and atual_fechamento > opcoes_fechamento[-1]:
+                    st.session_state.min_fechamento_domingo = opcoes_fechamento[-1]
+                else:
+                    st.session_state.min_fechamento_domingo = opcoes_fechamento[0]
+            min_fechamento_domingo = st.sidebar.selectbox(
+                "Fechamento no domingo",
+                opcoes_fechamento,
+                key="min_fechamento_domingo",
+                persist_state="session",
+                help="Pessoas no último turno de domingo. Não passa do fechamento de segunda a sábado.",
+            )
+            opcoes_simultaneos = list(range(0, simultaneos + 1))
+            if (
+                "simultaneos_domingo" in st.session_state
+                and st.session_state["simultaneos_domingo"] not in opcoes_simultaneos
+            ):
+                del st.session_state["simultaneos_domingo"]
+            escolha_domingo = {}
+            if "simultaneos_domingo" not in st.session_state:
+                escolha_domingo["index"] = len(opcoes_simultaneos) - 1
+            simultaneos_domingo = st.sidebar.selectbox(
+                "Simultâneos no domingo",
+                opcoes_simultaneos,
+                key="simultaneos_domingo",
+                persist_state="session",
+                help="Pessoas ao mesmo tempo no meio do domingo. Não passa do simultâneo de segunda a sábado.",
+                **escolha_domingo,
+            )
+        else:
+            st.sidebar.caption("Esta filial não abre no domingo.")
 
     geral, uteis, fds = _ler_datalake()
     referencia = montar_referencia(geral, uteis, fds, id_loja, classificacao)
@@ -182,12 +193,16 @@ def painel_loja(mensal=False):
             "O turno é o que chega mais perto dessa hora. Calculado no datalake e travado."
         )
 
-    st.sidebar.caption("Turnos desta filial")
-    st.sidebar.markdown(legenda_turnos(classificacao))
+    if equipe:
+        st.sidebar.caption("Turnos desta filial")
+        st.sidebar.markdown(legenda_turnos(classificacao))
 
     ano = None
     mes = None
     regras = None
+    travar = None
+    if mostrar_regras is None:
+        mostrar_regras = mensal
     if mensal:
         hoje = date.today()
         anos = list(range(hoje.year - 1, hoje.year + 3))
@@ -198,37 +213,40 @@ def painel_loja(mensal=False):
             "Mês", MESES, index=hoje.month - 1, key="mes_escala", persist_state="session"
         )
         mes = MESES.index(mes) + 1
-        rotulo_trava = st.sidebar.selectbox(
-            "Travamento da escala",
-            list(OPCOES_TRAVA),
-            key="travar_escala",
-            persist_state="session",
-            help=(
-                "Semanal: de segunda a sexta o turno não muda dentro da semana "
-                "e pode mudar na semana seguinte. "
-                "Mensal: o turno que a pessoa fizer vale o mês inteiro, "
-                "inclusive sábado e domingo."
-            ),
-        )
-        travar = OPCOES_TRAVA[rotulo_trava]
-        st.sidebar.caption("Regras para teste. Desligue e gere de novo. Validar usa o que estiver marcado.")
-        grupo_atual = None
-        for regra in REGRAS:
-            if regra["grupo"] != grupo_atual:
-                grupo_atual = regra["grupo"]
-                st.sidebar.markdown(f"**{grupo_atual}**")
-            st.sidebar.checkbox(
-                regra["rotulo"],
-                value=True,
-                key=f"regra_{regra['id']}",
-                help=regra["ajuda"],
-                disabled=regra["fixa"],
+        if equipe:
+            rotulo_trava = st.sidebar.selectbox(
+                "Travamento da escala",
+                list(OPCOES_TRAVA),
+                key="travar_escala",
                 persist_state="session",
+                help=(
+                    "Semanal: de segunda a sexta o turno não muda dentro da semana "
+                    "e pode mudar na semana seguinte. "
+                    "Mensal: o turno que a pessoa fizer vale o mês inteiro, "
+                    "inclusive sábado e domingo."
+                ),
             )
-        regras = {
-            regra["id"]: bool(st.session_state.get(f"regra_{regra['id']}", True))
-            for regra in REGRAS
-        }
+            travar = OPCOES_TRAVA[rotulo_trava]
+        if mostrar_regras:
+            lista = REGRAS if equipe else [regra for regra in REGRAS if regra["id"] in REGRAS_GERAIS]
+            st.sidebar.caption("Regras gerais. Desligue e gere de novo. Validar usa o que estiver marcado.")
+            grupo_atual = None
+            for regra in lista:
+                if regra["grupo"] != grupo_atual:
+                    grupo_atual = regra["grupo"]
+                    st.sidebar.markdown(f"**{grupo_atual}**")
+                st.sidebar.checkbox(
+                    regra["rotulo"],
+                    value=True,
+                    key=f"regra_{regra['id']}",
+                    help=regra["ajuda"],
+                    disabled=regra["fixa"],
+                    persist_state="session",
+                )
+            regras = {
+                regra["id"]: bool(st.session_state.get(f"regra_{regra['id']}", True))
+                for regra in lista
+            }
         feriados = feriados_no_mes(ano, mes)
         if feriados:
             st.sidebar.caption("Feriados neste mês")
@@ -258,6 +276,6 @@ def painel_loja(mensal=False):
         "referencia": referencia,
         "ano": ano,
         "mes": mes,
-        "travar": travar if mensal else None,
+        "travar": travar,
         "regras": regras,
     }

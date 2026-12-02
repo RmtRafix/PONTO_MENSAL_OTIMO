@@ -2,15 +2,17 @@
 
 Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz hoje, onde cada regra mora e o que ainda não existe. Ao terminar uma mudança, atualize este arquivo no mesmo trabalho.
 
-Atualizado em 30/11/2026, à noite.
+Atualizado em 02/12/2026, de madrugada.
 
 ## O que é
 
-Gerador de escala dos balconistas das filiais da DrogaClara, jornada 5x2. A pessoa trabalha 5 dias e folga 2. A presença é de 9 horas e 24 minutos, com 1 hora de intervalo dentro desse bloco. O intervalo não é posicionado pelo solver: a janela inteira é o turno.
+Gerador de escala das filiais da DrogaClara, jornada 5x2. A pessoa trabalha 5 dias e folga 2. O intervalo de 1 hora fica dentro do turno e o solver não posiciona o intervalo: a janela inteira é o turno.
 
-A navegação tem três abas: Escala mensal, Referência de vendas e Histórico. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal.
+A presença do turno depende do cargo. Balconista, fiscal, líder e operador têm 44 horas de trabalho na semana. Farmacêutico tem 40. O intervalo não entra nessas horas e só existe nos 5 dias trabalhados, então a presença somada de cinco turnos longos é 49 horas (44 + 5) ou 45 horas (40 + 5). Não é 51 nem 47: isso somaria intervalo também nos dois dias de folga. Cada turno longo de 44 horas é 9h48 (8h48 de trabalho + 1 h). O de 40 horas é 9h. Se a loja abre menos que essa presença, o turno vai da abertura ao fechamento e a semana fica abaixo das 49 h ou 45 h.
 
-O solver ainda usa `Balconista_1` … por dentro. Na tela, a lista começa em Balconista 1, Balconista 2… e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula, ETL nem feriado.
+A navegação tem três abas: Escala mensal, Referência de vendas e Histórico. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal. A semanal segue só o balconista, já com a presença de 9h48.
+
+O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a lista começa em Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1 ou Operador 1, e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula, ETL nem feriado.
 
 ## Como rodar
 
@@ -49,7 +51,7 @@ Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy
 
 Tema em `escala/.streamlit/config.toml` e uma cópia em `.streamlit/config.toml` na raiz, para o Streamlit Cloud achar o arquivo. Paleta da Droga Clara, visual claro: azul `#173989`, fundo `#F4F7FC`, vermelho `#D0261E`, folga `#DFF2E8`. A barra de cima e a barra Gerar/Salvar/Exportar são azul com botão claro. Claro e escuro do sistema usam a mesma paleta, para a tela não voltar ao tema escuro.
 
-A logo `assets/logo_completo.png` fica no topo da sidebar e na linha do corpo, ao lado de “DrogaClara · Escala dos balconistas · jornada 5x2”. O título da aba é “Escala 5x2 · DrogaClara”.
+A logo `assets/logo_completo.png` fica no topo da sidebar e na linha do corpo, ao lado de “DrogaClara · Escala da loja · jornada 5x2”. O título da aba é “Escala 5x2 · DrogaClara”.
 
 ## Repositório
 
@@ -78,11 +80,11 @@ O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). Faltam os ids 9, 10 e 20
 
 ## Turnos
 
-`calcular_horarios_turnos` monta as janelas de 9h24 do expediente. A quantidade depende da folga entre a abertura e o último horário em que ainda dá para cumprir a jornada:
+`calcular_horarios_turnos` monta as janelas do expediente. A referência de vendas e o pico usam a presença do balconista, 9h48. A quantidade de turnos depende da folga entre a abertura e o último horário em que ainda dá para cumprir a jornada:
 
 | Folga até o último início | Turnos |
 |---|---|
-| Cabe em 9h24 | 1, só T1 |
+| Cabe na presença do turno | 1, só T1 |
 | Até 3h | 5 |
 | Até 4h30 | 6 |
 | Até 6h | 7 |
@@ -90,13 +92,13 @@ O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). Faltam os ids 9, 10 e 20
 
 T1 começa na abertura. O último turno termina no fechamento. Os do meio começam de 40 em 40 minutos, ainda de manhã. Se essa folga não comporta o passo de 40 minutos, o passo encolhe para caber. Ninguém começa antes de abrir nem fica depois de fechar.
 
-Na ADK, segunda a sexta (06:00–21:00) tem 7 turnos: T1 06:00, T2 06:40, T3 07:20, T4 08:00, T5 08:40, T6 09:20 e T7 11:36–21:00. Sábado tem 5. Domingo 08:00–16:20 cabe em um turno só.
+Na ADK, com a presença de 9h48, segunda a sexta (06:00–21:00) tem 7 turnos: T1 06:00–15:48, T2 06:40–16:28, T3 07:20–17:08, T4 08:00–17:48, T5 08:40–18:28, T6 09:20–19:08 e T7 11:12–21:00. Sábado tem 5. Domingo 08:00–16:20 cabe em um turno só, da abertura ao fechamento. O farmacêutico, com presença de 9h, também tem 7 turnos na segunda a sexta; o T1 vai de 06:00 às 15:00 e o último continua terminando às 21:00.
 
 De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é o número de pessoas no T1. O fechamento é o número no último turno do dia. Os do meio não têm piso. No dia que só tem T1, vale a abertura. O simultâneo é a meta de pessoas ao mesmo tempo no meio do expediente: a escala sobe até esse número e para, no que a 5x2 deixar. Domingo tem o próprio simultâneo, sem passar do de segunda a sábado. A preferência de início empurra quem sobra para os turnos da manhã e segura o fechamento no número pedido.
 
 ## Dia e turno de pico
 
-Vêm do `DATALAKE_PROVISORIO` e ficam travados na sidebar. A filial, os mínimos, os balconistas, o ano e o mês continuam editáveis.
+Vêm do `DATALAKE_PROVISORIO` e ficam travados na sidebar. A filial, o ano e o mês continuam editáveis. Os números de cada cargo ficam na aba da escala mensal. O pico entra na geração dos balconistas.
 
 Os três parquets foram gerados por `escala/BASE_HORA.py`:
 
@@ -106,15 +108,17 @@ Os três parquets foram gerados por `escala/BASE_HORA.py`:
 
 Dia de pico: maior média de vendas por dia da semana, só entre os dias em que a filial abre. O 5º dia útil de cada mês fica de fora dessa média, porque o pagamento puxa o pico para a data em que ele cai. Turno de pico: turno cujo meio fica mais perto da hora de maior venda na curva desse período (dias úteis ou fim de semana), no horário do dia de pico. Dia curto continua só com T1. A referência pinta o dia de pico em vermelho e, no gráfico do período, a faixa do turno e a hora.
 
-Filial, balconistas, mínimos, ano e mês usam `persist_state="session"`. Trocar de aba não devolve esses filtros ao padrão.
+Filial, ano, mês, o cargo aberto e os números de cada cargo usam `persist_state="session"`. Trocar de aba da navegação não devolve esses filtros ao padrão. Trocar o cargo da escala mostra a grade daquele cargo.
 
 ## Escala gravada
 
 O botão Salvar escala, na tela do mês, grava a grade que está na tela. O banco é SQLite, em `escala/escala/dados/escalas.sqlite`, para migrar depois para MySQL.
 
-Cada gravação tem um código `ddmmaaaa-` mais 8 dígitos. A data é a da gravação. A tabela `escalas` guarda a filial, a classificação, a competência, a equipe, os mínimos e o pico em colunas, porque são os filtros do histórico. A grade vai numa coluna `grade_json`: uma lista de dicionários, uma linha por balconista. Não é uma tabela de células, porque a escala é sempre lida inteira. No MySQL essa coluna vira `JSON`.
+Cada gravação tem um código `ddmmaaaa-` mais 8 dígitos. A data é a da gravação. A tabela `escalas` guarda a filial, a classificação, a competência, o cargo, a equipe, os mínimos, o pico e os disponíveis no domingo em colunas, porque são os filtros do histórico. Escala antiga, sem cargo, conta como balconista. A grade vai numa coluna `grade_json`: uma lista de dicionários, uma linha por pessoa. Não é uma tabela de células, porque a escala é sempre lida inteira. No MySQL essa coluna vira `JSON`.
 
-O Histórico filtra por código, filial, ano, mês e data de gravação, e reabre a mesma grade. Na geração, a coluna do balconista começa como Balconista 1, Balconista 2… e aceita o nome da pessoa. Gerar, Salvar e Exportar ficam na mesma barra. O Excel tem a capa com a filial e a competência, e a aba da grade. O histórico também exporta a escala aberta.
+Há uma escala vigente por filial, cargo e mês. Salvar de novo a mesma loja, o mesmo cargo e o mesmo mês apaga a anterior e fica com a nova, com código novo. Cargo diferente na mesma loja e no mesmo mês convive. Balconista também substitui gravação antiga que ainda não tinha a coluna de cargo.
+
+O Histórico filtra por código, filial, ano, mês, cargo e data de gravação, e reabre a mesma grade. Na geração, a coluna começa como Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1 ou Operador 1 e aceita o nome da pessoa. Gerar, Salvar e Exportar ficam na mesma barra, na aba do cargo. O Excel tem a capa com a filial, o cargo e a competência, e a aba da grade. O histórico também exporta a escala aberta.
 
 ## Regras da escala semanal
 
@@ -177,9 +181,50 @@ O peso do turno repetido na semana ficou em 20 para a fila da manhã conseguir s
 
 O solver mensal tem limite de 30 segundos. Se estourar, a tela pede para gerar de novo.
 
+A geração continua a escala salva do mês anterior da mesma filial e do mesmo cargo. O vínculo é o nome, até existir o cadastro de colaborador. Nome igual, ignorando maiúscula e espaço sobrando, é a mesma pessoa. Nome novo começa do zero. Sem escala salva no mês anterior, o mês gera como antes.
+
+Para quem casou o nome, o mês anterior entra assim:
+
+- Semana que atravessa a virada: os turnos já feitos no mês anterior contam nos 5 da semana completa.
+- Descanso de 11 horas entre o último dia do mês anterior e o dia 1.
+- No máximo duas folgas seguidas, atravessando a virada.
+- As preferências de reduzir duas folgas seguidas, de revezar fim de semana e de repetir o turno de segunda a sexta também olham essa virada, quando estão ligadas para o cargo.
+
+O turno travado no mês continua valendo só dentro do mês gerado. Não prende o turno escolhido no mês anterior.
+
+## Cargos
+
+A escala mensal tem cinco abas: Balconistas, Fiscais de loja, Líder de loja, Farmacêuticos e Operadores de loja. Gerar, Validar, Salvar e Exportar valem para a aba aberta. Cada cargo tem a própria grade, os próprios números e o próprio travamento. A gravação leva o cargo.
+
+Regras gerais, na barra lateral, para qualquer cargo:
+
+- Loja fechada sem trabalho.
+- Cinco turnos na semana completa.
+- Descanso de 11 horas.
+- No máximo duas folgas seguidas.
+- Menos folga no 5º dia útil.
+- Reduzir duas folgas seguidas.
+- Feriado com folga extra.
+
+Um turno por dia continua fixo: a célula só guarda um valor.
+
+O que cada cargo pede além disso:
+
+| Cargo | Equipe, abertura, fechamento e simultâneos | Domingo próprio | Travamento | Turnos do início | Horas |
+|---|---|---|---|---|---|
+| Balconistas | sim | sim, e um teto de disponíveis no domingo | semanal ou mensal | sim | 44 h, presença 9h48 |
+| Fiscais de loja | sim | usa os mesmos números do resto da semana | semanal ou mensal | não | 44 h, presença 9h48 |
+| Líder de loja | sim | usa os mesmos números do resto da semana | semanal ou mensal | não | 44 h, presença 9h48 |
+| Farmacêuticos | só equipe e simultâneos | usa o mesmo simultâneo | semanal ou mensal | sim | 40 h, presença 9h |
+| Operadores de loja | sim | usa os mesmos números do resto da semana | semanal ou mensal | sim | 44 h, presença 9h48 |
+
+Domingo próprio dos balconistas: abertura, fechamento e simultâneos não passam dos de segunda a sábado. Disponíveis aos domingos é um teto: no máximo esse tanto trabalha em cada domingo. O padrão é a equipe inteira, então o teto só aperta quando o número baixa. Feriado continua com a cobertura de domingo que o cargo já usa. Cargo sem domingo próprio repete no domingo aberto os números da semana.
+
+Balconistas continuam com dia de pico, encolher o pico e revezar fim de semana. Os outros cargos não usam essas três. Elas não foram pedidas para sair dos balconistas.
+
 ## Flags e grade editável
 
-A barra lateral da escala mensal lista cada regra dura e cada preferência, todas ligadas por padrão. Desligar uma flag muda a próxima geração e a validação. A abertura e o fechamento não são flag: são os dois números da barra. A célula da grade continua com um turno só: essa trava não desliga, porque a coluna só guarda um valor.
+A barra lateral da escala mensal lista as regras gerais, todas ligadas por padrão. As regras do cargo ficam na aba, também ligadas por padrão. Desligar uma flag muda a próxima geração e a validação. A abertura, o fechamento, o simultâneo e os disponíveis não são flag: são os números da aba. A célula da grade continua com um turno só: essa trava não desliga, porque a coluna só guarda um valor.
 
 A grade gerada é um editor. Cada dia oferece os turnos daquele expediente e F. Dia de loja fechada fica em F. O nome gravado é o da tabela de cima.
 
@@ -187,16 +232,17 @@ O botão Validar confere a grade que está na tela com as flags marcadas agora. 
 
 ## Tela do mês
 
-Uma grade só. Linha = balconista. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe só tem o nome. A sidebar lista as flags, os feriados do mês e o travamento da escala. O padrão é semanal. Mensal prende o turno o mês inteiro.
+Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe só tem o nome. A sidebar lista as regras gerais, os feriados do mês, a filial e o pico. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba. O padrão é semanal. Mensal prende o turno o mês inteiro.
 
-No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. O horário de cada turno fica na ajuda da coluna e na legenda da sidebar. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”.
+No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. Acima da grade, uma legenda em três colunas mostra o horário de cada turno: segunda a sexta, sábado e domingo. O mesmo horário continua na ajuda da coluna. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”.
 
 T1 é o azul mais claro. Quanto maior o número, mais escuro o turno, até o azul `#173989`. Folga em verde (`#DFF2E8`).
 
 ## O que não fazer sem combinar
 
 - Não instalar stack nova.
-- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. A folga extra de quem trabalha no feriado também é dura: 4 turnos na 3ª semana. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal.
+- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. A folga extra de quem trabalha no feriado também é dura: 4 turnos na 3ª semana. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico ou operador.
+- Não somar 51 h nem 47 h de presença. O intervalo é uma hora em cada dia trabalhado, não nos sete dias da semana. 44 h de trabalho fecham em 49 h de presença; 40 h fecham em 45 h. Não obrigar a soma quando o dia é mais curto que o turno: ninguém fica depois do fechamento.
 - Não recolocar a escolha de turno por pessoa na tabela. Essa opção foi retirada.
 - Não exigir os turnos do meio em todo dia. Eles não cobrem a abertura nem o fechamento, e no dia curto ficam desligados de propósito.
 - Não tratar carnaval, quarta de cinzas nem véspera de Natal ou Ano Novo como feriado. Não dar uma folga extra por feriado: o mês dá uma, para quem trabalhou pelo menos um. Não modelar o intervalo dentro do turno. O nome na grade é só rótulo: o solver continua em `Balconista_1` ….
