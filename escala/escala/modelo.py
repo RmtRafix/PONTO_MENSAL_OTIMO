@@ -67,7 +67,14 @@ REGRAS = [
         "id": "escala_5x2",
         "grupo": "Duras",
         "rotulo": "Cinco turnos na semana completa",
-        "ajuda": "Semana cortada pelo mês não exige os cinco dias.",
+        "ajuda": "Semana cortada pelo mês não exige os cinco dias. A semana é só a conta de cinco turnos. Não define quais dias são de trabalho.",
+        "fixa": False,
+    },
+    {
+        "id": "max_cinco_seguidos",
+        "grupo": "Duras",
+        "rotulo": "No máximo cinco dias de trabalho seguidos",
+        "ajuda": "Vale em qualquer sequência do mês, com ou sem virada de semana. Não é de segunda a sexta. No sexto dia seguido tem de haver folga.",
         "fixa": False,
     },
     {
@@ -109,7 +116,7 @@ REGRAS = [
         "id": "pref_duas_folgas",
         "grupo": "Preferências",
         "rotulo": "Reduzir duas folgas seguidas",
-        "ajuda": "Empurra o par de folgas para o mínimo que a cobertura deixar.",
+        "ajuda": "Empurra o par de folgas para o mínimo que a cobertura deixar. Sábado com domingo não entra: essa dupla é a folga do fim de semana.",
         "fixa": False,
     },
     {
@@ -154,6 +161,7 @@ REGRAS_GERAIS = (
     "um_turno_por_dia",
     "loja_fechada",
     "escala_5x2",
+    "max_cinco_seguidos",
     "descanso_11h",
     "max_duas_folgas",
     "feriado",
@@ -832,6 +840,10 @@ def continuidade_por_id(por_nome, nomes):
     return saida
 
 
+def _sabado_e_domingo(hoje, amanha):
+    return hoje.weekday() == 5 and amanha.weekday() == 6
+
+
 def _fds_no_passado(passado, sabado, domingo, domingo_aberto):
     if passado is None:
         return None
@@ -1082,9 +1094,9 @@ def gerar_escala_mensal(
                     continue
                 model.Add(x[(balconista, primeiro, turno_seguinte)] == 0)
 
-    # No máximo duas folgas seguidas, no mês inteiro. A virada da semana também conta.
+    # No máximo cinco dias de trabalho seguidos, em qualquer data. A virada da semana não abre exceção.
     folga_dia = {}
-    if regras["max_duas_folgas"] or regras["pref_duas_folgas"]:
+    if regras["max_duas_folgas"] or regras["pref_duas_folgas"] or regras["max_cinco_seguidos"]:
         for balconista in balconistas:
             for dia in datas:
                 folga = model.NewBoolVar(f"folga_{balconista}_{dia.isoformat()}")
@@ -1117,14 +1129,42 @@ def gerar_escala_mensal(
                         termos.append(folga_dia[(balconista, dia)])
                 if termos and constante <= 2:
                     model.Add(sum(termos) <= 2 - constante)
+    if regras["max_cinco_seguidos"]:
+        for balconista in balconistas:
+            for indice in range(len(datas) - 5):
+                janela = datas[indice:indice + 6]
+                model.Add(sum(folga_dia[(balconista, dia)] for dia in janela) >= 1)
+            passado = antes.get(balconista)
+            if not passado:
+                continue
+            for deslocamento in range(1, 6):
+                inicio = primeiro - timedelta(days=deslocamento)
+                janela = [inicio + timedelta(days=passo) for passo in range(6)]
+                if any(dia < primeiro and dia not in passado for dia in janela):
+                    continue
+                constante = sum(
+                    1 for dia in janela if dia < primeiro and _celula_folga(passado[dia])
+                )
+                if constante >= 1:
+                    continue
+                termos = [
+                    folga_dia[(balconista, dia)]
+                    for dia in janela
+                    if dia >= primeiro and (balconista, dia) in folga_dia
+                ]
+                if termos:
+                    model.Add(sum(termos) >= 1)
 
-    # Cada par de duas folgas seguidas entra no objetivo. Isolar a folga pesa mais que o fim de semana.
+    # Cada par de duas folgas seguidas entra no objetivo.
+    # Sábado com domingo fica de fora: é a folga de fim de semana, não um par a evitar.
     duas_seguidas = []
     if regras["pref_duas_folgas"]:
         for balconista in balconistas:
             for indice in range(len(datas) - 1):
                 hoje = datas[indice]
                 amanha = datas[indice + 1]
+                if _sabado_e_domingo(hoje, amanha):
+                    continue
                 par = model.NewBoolVar(f"duas_folgas_{balconista}_{hoje.isoformat()}")
                 soma = folga_dia[(balconista, hoje)] + folga_dia[(balconista, amanha)]
                 model.Add(soma == 2).OnlyEnforceIf(par)
@@ -1132,6 +1172,8 @@ def gerar_escala_mensal(
                 duas_seguidas.append(par)
         vespera = primeiro - timedelta(days=1)
         for balconista, passado in antes.items():
+            if _sabado_e_domingo(vespera, primeiro):
+                continue
             if balconista not in balconistas or not _celula_folga(passado.get(vespera)):
                 continue
             if (balconista, primeiro) not in folga_dia:
@@ -1351,7 +1393,8 @@ def gerar_escala_mensal(
             complemento = " O mês anterior entra nessa conta para quem tem o mesmo nome."
         raise ValueError(
             f"Inviável matematicamente para {rotulo_equipe}. "
-            f"Com {qtd_balconistas} pessoas, a cobertura e as regras ligadas não fecham."
+            f"Com {qtd_balconistas} pessoas, a cobertura, os cinco dias seguidos "
+            "e as regras ligadas não fecham."
             f"{complemento}"
         )
 
@@ -1512,6 +1555,35 @@ def diagnosticar_escala(
                     erros.append(
                         f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}, "
                         "contando o mês anterior. A semana completa pede 5."
+                    )
+
+    if regras["max_cinco_seguidos"]:
+        def _trabalhou_na_linha(nome, linha, dia):
+            if dia < primeiro:
+                passado = antes.get(_nome_chave(nome))
+                if not passado or dia not in passado:
+                    return None
+                return _celula_trabalho(passado[dia])
+            return linha[dia] not in ("", "F")
+
+        for nome, linha in grade_ok:
+            for indice in range(len(datas) - 5):
+                janela = datas[indice:indice + 6]
+                if all(linha[dia] not in ("", "F") for dia in janela):
+                    erros.append(
+                        f"{nome}: seis dias de trabalho seguidos, de {_data_curta(janela[0])} "
+                        f"a {_data_curta(janela[-1])}. Não pode passar de cinco, com ou sem virada de semana."
+                    )
+            for deslocamento in range(1, 6):
+                inicio = primeiro - timedelta(days=deslocamento)
+                janela = [inicio + timedelta(days=passo) for passo in range(6)]
+                marcas = [_trabalhou_na_linha(nome, linha, dia) for dia in janela]
+                if any(marca is None for marca in marcas):
+                    continue
+                if all(marcas):
+                    erros.append(
+                        f"{nome}: seis dias de trabalho seguidos, de {_data_curta(janela[0])} "
+                        f"a {_data_curta(janela[-1])}, contando o mês anterior."
                     )
 
     if folga_extra:
@@ -1811,9 +1883,14 @@ def diagnosticar_escala(
         pares = 0
         for _, linha in grade_ok:
             for dia, seguinte in zip(datas, datas[1:]):
+                if _sabado_e_domingo(dia, seguinte):
+                    continue
                 if linha[dia] == "F" and linha[seguinte] == "F":
                     pares += 1
         if pares:
-            notas.append(f"{pares} par(es) de duas folgas seguidas. A geração tenta reduzir isso.")
+            notas.append(
+                f"{pares} par(es) de duas folgas seguidas, fora sábado com domingo. "
+                "A geração tenta reduzir isso."
+            )
 
     return {"erros": erros, "avisos": avisos, "notas": notas}
