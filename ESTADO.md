@@ -144,9 +144,9 @@ A semanal não tem descanso de 11 horas, não reveza fim de semana e não fixa o
 
 ## Regras da escala mensal
 
-Função `gerar_escala_mensal`. Recebe ano e mês. As semanas de segunda a domingo só servem para contar cinco turnos na semana completa. Semana cortada pelo começo ou pelo fim do mês não exige os 5 dias. Isso não escolhe segunda a sexta como dias de trabalho.
+Função `gerar_escala_mensal`. Recebe ano e mês. Em qualquer 7 dias corridos a pessoa faz 5 turnos e folga 2. Não precisa ser a semana de segunda a domingo: terça a segunda conta do mesmo jeito. Quem trabalha feriado faz 4 turnos na 3ª semana, e as janelas de 7 dias que cruzam essa semana não cobram os 5. Semana cortada no fim do mês, sem 7 dias dentro do mês, não entra nessa conta.
 
-À parte dessa conta, nenhum cargo trabalha mais de cinco dias seguidos. A folga entra no máximo no sexto dia. A sequência é de dias corridos: terça a domingo, domingo a sexta, virada de semana e semana cortada entram do mesmo jeito.
+À parte dessa conta, nenhum cargo trabalha mais de cinco dias seguidos. A folga entra no máximo no sexto dia.
 
 O que a semanal já faz, vale em cada semana do mês: 5x2, abertura, fechamento, dia de pico, piso de domingo, turno único no dia curto.
 
@@ -201,7 +201,7 @@ A escala mensal tem cinco abas: Balconistas, Fiscais de loja, Líder de loja, Fa
 Regras gerais, na barra lateral, para qualquer cargo:
 
 - Loja fechada sem trabalho.
-- Cinco turnos na semana completa. A semana só conta a quantidade. Não escolhe segunda a sexta.
+- Cinco turnos e duas folgas em qualquer 7 dias corridos. Não é a semana de segunda a domingo.
 - No máximo cinco dias de trabalho seguidos. Não é de segunda a sexta. A virada da semana não abre exceção.
 - Descanso de 11 horas.
 - No máximo duas folgas seguidas.

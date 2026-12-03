@@ -67,7 +67,7 @@ REGRAS = [
         "id": "escala_5x2",
         "grupo": "Duras",
         "rotulo": "Cinco turnos na semana completa",
-        "ajuda": "Semana cortada pelo mês não exige os cinco dias. A semana é só a conta de cinco turnos. Não define quais dias são de trabalho.",
+        "ajuda": "Em qualquer 7 dias corridos há 5 turnos e 2 folgas. Não depende de segunda a domingo. Quem trabalha feriado faz 4 na 3ª semana.",
         "fixa": False,
     },
     {
@@ -1007,6 +1007,7 @@ def gerar_escala_mensal(
             variaveis = [var for dia in dias_semana for var in vars_pessoa_dia(balconista, dia)]
             model.Add(sum(variaveis) == 5 - trabalhos_antes)
 
+    trabalhou_feriado = {}
     if folga_extra:
         for balconista in balconistas:
             trabalhou = model.NewBoolVar(f"trabalhou_feriado_{balconista}")
@@ -1017,6 +1018,21 @@ def gerar_escala_mensal(
             # Uma folga a mais na semana fraca, mesmo que a pessoa tenha trabalhado dois feriados.
             model.Add(soma == 4).OnlyEnforceIf(trabalhou)
             model.Add(soma == 5).OnlyEnforceIf(trabalhou.Not())
+            trabalhou_feriado[balconista] = trabalhou
+
+    if regras["escala_5x2"]:
+        # Qualquer 7 dias corridos: 5 turnos. A semana de segunda a domingo não é a única janela.
+        # Quem trabalhou feriado fica fora das janelas que cruzam a 3ª semana, porque essa pede 4.
+        fraca = set(dias_fracos)
+        for indice in range(len(datas) - 6):
+            janela = datas[indice:indice + 7]
+            cruza_fraca = bool(fraca) and any(dia in fraca for dia in janela)
+            for balconista in balconistas:
+                soma = sum(var for dia in janela for var in vars_pessoa_dia(balconista, dia))
+                if cruza_fraca and balconista in trabalhou_feriado:
+                    model.Add(soma == 5).OnlyEnforceIf(trabalhou_feriado[balconista].Not())
+                else:
+                    model.Add(soma == 5)
 
     def pessoas_no_dia(dia):
         variaveis = [var for b in balconistas for var in vars_pessoa_dia(b, dia)]
@@ -1555,6 +1571,23 @@ def diagnosticar_escala(
                     erros.append(
                         f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}, "
                         "contando o mês anterior. A semana completa pede 5."
+                    )
+
+    if regras["escala_5x2"]:
+        fraca = set(dias_fracos)
+        for nome, linha in grade_ok:
+            trabalhou_feriado_pessoa = any(
+                linha[dia] not in ("", "F") for dia in feriados_abertos
+            )
+            for indice in range(len(datas) - 6):
+                janela = datas[indice:indice + 7]
+                if fraca and any(dia in fraca for dia in janela) and trabalhou_feriado_pessoa:
+                    continue
+                trabalhos = sum(1 for dia in janela if linha[dia] not in ("", "F"))
+                if trabalhos != 5:
+                    erros.append(
+                        f"{nome}: {trabalhos} turnos de {_data_curta(janela[0])} a "
+                        f"{_data_curta(janela[-1])}. Em 7 dias corridos a 5x2 pede 5 turnos e 2 folgas."
                     )
 
     if regras["max_cinco_seguidos"]:
