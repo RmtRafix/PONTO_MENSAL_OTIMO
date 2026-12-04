@@ -387,15 +387,17 @@ def _controles(cargo, abre_domingo):
 
     coluna_trava, coluna_horas = st.columns([1, 2], vertical_alignment="center")
     with coluna_trava:
+        # A opção semanal continua na lista e no solver. A tela não deixa escolher.
+        st.session_state[f"travar_{cid}"] = "Travar escala mensal"
         rotulo_trava = st.selectbox(
             "Travamento da escala",
             list(OPCOES_TRAVA),
             key=f"travar_{cid}",
+            disabled=True,
             persist_state="session",
             help=(
-                "Semanal: de segunda a sexta o turno não muda dentro da semana "
-                "e pode mudar na semana seguinte. "
-                "Mensal: o turno que a pessoa fizer vale o mês inteiro, inclusive sábado e domingo."
+                "Travado em escala mensal: o turno que a pessoa fizer vale o mês inteiro, "
+                "inclusive sábado e domingo. A opção semanal continua no código."
             ),
         )
     coluna_horas.caption(resumo_horas(cargo))

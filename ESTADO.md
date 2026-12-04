@@ -223,11 +223,11 @@ O que cada cargo pede além disso:
 
 | Cargo | Equipe, abertura, fechamento e simultâneos | Domingo próprio | Travamento | Turnos do início | Horas |
 |---|---|---|---|---|---|
-| Balconistas | sim | sim, e um teto de disponíveis no domingo | semanal ou mensal | sim | 44 h, presença 9h48 |
-| Fiscais de loja | sim | usa os mesmos números do resto da semana | semanal ou mensal | não | 44 h, presença 9h48 |
-| Líder de loja | sim | usa os mesmos números do resto da semana | semanal ou mensal | não | 44 h, presença 9h48 |
-| Farmacêuticos | só equipe e simultâneos | usa o mesmo simultâneo | semanal ou mensal | sim | 40 h, presença 9h |
-| Operadores de loja | sim | usa os mesmos números do resto da semana | semanal ou mensal | sim | 44 h, presença 9h48 |
+| Balconistas | sim | sim, e um teto de disponíveis no domingo | mensal, select travado | sim | 44 h, presença 9h48 |
+| Fiscais de loja | sim | usa os mesmos números do resto da semana | mensal, select travado | não | 44 h, presença 9h48 |
+| Líder de loja | sim | usa os mesmos números do resto da semana | mensal, select travado | não | 44 h, presença 9h48 |
+| Farmacêuticos | só equipe e simultâneos | usa o mesmo simultâneo | mensal, select travado | sim | 40 h, presença 9h |
+| Operadores de loja | sim | usa os mesmos números do resto da semana | mensal, select travado | sim | 44 h, presença 9h48 |
 
 Domingo próprio dos balconistas: abertura, fechamento e simultâneos não passam dos de segunda a sábado. Disponíveis aos domingos é um teto: no máximo esse tanto trabalha em cada domingo. O padrão é a equipe inteira, então o teto só aperta quando o número baixa. Feriado continua com a cobertura de domingo que o cargo já usa. Cargo sem domingo próprio repete no domingo aberto os números da semana.
 
@@ -243,7 +243,7 @@ O botão Validar confere a grade que está na tela com as flags marcadas agora. 
 
 ## Tela do mês
 
-Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe só tem o nome. A sidebar lista as regras gerais, os feriados do mês, a filial e o pico. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba. O padrão é semanal. Mensal prende o turno o mês inteiro.
+Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe só tem o nome. A sidebar lista as regras gerais, os feriados do mês, a filial e o pico. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba e está travado em escala mensal: o select mostra a opção semanal, mas não deixa escolher. A regra semanal continua no solver. Mensal prende o turno o mês inteiro.
 
 No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. Acima da grade, uma legenda em três colunas mostra o horário de cada turno: segunda a sexta, sábado e domingo. O mesmo horário continua na ajuda da coluna. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”.
 
@@ -252,7 +252,7 @@ T1 é o azul mais claro. Quanto maior o número, mais escuro o turno, até o azu
 ## O que não fazer sem combinar
 
 - Não instalar stack nova.
-- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. O teto de cinco dias de trabalho seguidos também é duro, e não depende da semana de segunda a domingo. O teto de dois domingos seguidos também é duro e não desliga. Abertura e fechamento continuam pisos duros nos cargos que têm esses números. Não recolocar a 5x2 de exatamente 5 turnos em qualquer 7 dias corridos: isso impede o revezamento de domingo. Sábado com domingo entra na conta de reduzir duas folgas seguidas. A flag de feriado começa desmarcada e não cria uma terceira folga na semana. Dia de pico mais cheio também começa desmarcado. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico ou operador. Não voltar a tratar a escala inviável como erro de tela: a grade sai com lacuna. O simultâneo pedido também se completa com lacuna, em vez de a grade ficar abaixo desse número.
+- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. O teto de cinco dias de trabalho seguidos também é duro, e não depende da semana de segunda a domingo. O teto de dois domingos seguidos também é duro e não desliga. Abertura e fechamento continuam pisos duros nos cargos que têm esses números. Não recolocar a 5x2 de exatamente 5 turnos em qualquer 7 dias corridos: isso impede o revezamento de domingo. Sábado com domingo entra na conta de reduzir duas folgas seguidas. A flag de feriado começa desmarcada e não cria uma terceira folga na semana. Dia de pico mais cheio também começa desmarcado. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. A tela deixa esse parâmetro travado em mensal: não reabilitar a escolha semanal sem o usuário pedir. A opção e a regra semanal continuam no código. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico ou operador. Não voltar a tratar a escala inviável como erro de tela: a grade sai com lacuna. O simultâneo pedido também se completa com lacuna, em vez de a grade ficar abaixo desse número.
 - Não somar 51 h nem 47 h de presença. O intervalo é uma hora em cada dia trabalhado, não nos sete dias da semana. 44 h de trabalho fecham em 49 h de presença; 40 h fecham em 45 h. Não obrigar a soma quando o dia é mais curto que o turno: ninguém fica depois do fechamento.
 - Não recolocar a escolha de turno por pessoa na tabela. Essa opção foi retirada.
 - Não exigir os turnos do meio em todo dia. Eles não cobrem a abertura nem o fechamento, e no dia curto ficam desligados de propósito.
