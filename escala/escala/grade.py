@@ -95,11 +95,13 @@ def tabela_mensal(df_mes, ano, mes):
 
     linhas = []
     for _, serie in df_mes.iterrows():
+        nome = str(serie["Balconista"])
+        fundo_nome = "#FDE8E6" if nome.strip().lower().startswith("lacuna") else NOME
         celulas = [
             "<td style='position:sticky;left:0;z-index:1;background:"
-            f"{NOME};color:{TINTA};text-align:left;padding:5px 10px;"
+            f"{fundo_nome};color:{TINTA};text-align:left;padding:5px 10px;"
             f"border:1px solid {LINHA};font-weight:600;white-space:nowrap;'>"
-            f"{escape(str(serie['Balconista']))}</td>"
+            f"{escape(nome)}</td>"
         ]
         for coluna in df_mes.columns:
             if coluna == "Balconista":
@@ -122,6 +124,7 @@ def tabela_mensal(df_mes, ano, mes):
         f"<span style='background:{AZUL_ESCURO};color:{BRANCO};padding:0 6px;border-radius:4px;'>sáb</span>"
         f"<span style='background:{VERMELHO};color:{BRANCO};padding:0 6px;border-radius:4px;'>dom / feriado</span>"
         f"<span style='background:{QUINTO};color:{QUINTO_TINTA};padding:0 6px;border-radius:4px;'>5º útil</span>"
+        f"<span style='background:#FDE8E6;color:{TINTA};padding:0 6px;border-radius:4px;'>Lacuna</span> pessoa que falta"
         "</div>"
     )
     return (

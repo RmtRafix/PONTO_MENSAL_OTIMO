@@ -19,6 +19,7 @@ from modelo import (
     jornada_do_cargo,
     mes_anterior,
     quinto_dia_util,
+    padrao_da_regra,
     regras_aplicaveis,
     regras_extras,
     resumo_horas,
@@ -104,11 +105,31 @@ def _nomes_editados(cargo, qtd):
     return nomes
 
 
+def _eh_linha_lacuna(valor):
+    return str(valor).strip().lower().startswith("lacuna")
+
+
+def _rotulo_lacuna(valor):
+    partes = str(valor).strip().replace("_", " ").split()
+    if len(partes) == 2 and partes[1].isdigit():
+        return f"Lacuna {int(partes[1])}"
+    return str(valor).strip().replace("_", " ")
+
+
 def _com_nomes(grade, nomes):
-    if len(grade) != len(nomes):
+    reais = [valor for valor in grade["Balconista"] if not _eh_linha_lacuna(valor)]
+    if len(reais) != len(nomes):
         return grade
     saida = grade.copy()
-    saida["Balconista"] = nomes
+    indice = 0
+    rotulos = []
+    for valor in saida["Balconista"]:
+        if _eh_linha_lacuna(valor):
+            rotulos.append(_rotulo_lacuna(valor))
+            continue
+        rotulos.append(nomes[indice])
+        indice += 1
+    saida["Balconista"] = rotulos
     return saida
 
 
@@ -384,7 +405,7 @@ def _controles(cargo, abre_domingo):
         for regra in regras_extras(cargo):
             extras[regra["id"]] = st.checkbox(
                 regra["rotulo"],
-                value=True,
+                value=padrao_da_regra(regra),
                 key=f"regra_{cid}_{regra['id']}",
                 help=regra["ajuda"],
                 persist_state="session",
@@ -486,10 +507,14 @@ grade_tela = None
 if gerada:
     with caixa_grade:
         foto = gerada["parametros"]
-        if len(nomes) == len(gerada["grade"]):
-            grade_tela = _com_nomes(gerada["grade"], nomes)
-        else:
-            grade_tela = gerada["grade"]
+        grade_tela = _com_nomes(gerada["grade"], nomes)
+        lacunas = [valor for valor in gerada["grade"]["Balconista"] if _eh_linha_lacuna(valor)]
+        if lacunas:
+            st.warning(
+                f"A equipe não fecha as regras ligadas. "
+                f"A grade inclui {len(lacunas)} lacuna(s): "
+                "pessoas que faltam para a cobertura e a jornada serem respeitadas."
+            )
         if _diferente(foto, foto_atual):
             st.warning(
                 "Os parâmetros mudaram depois da geração. "
@@ -505,10 +530,7 @@ if gerada:
         )
         _aplicar_edicao(gerada, editado)
         st.session_state[chave_gerada] = gerada
-        if len(nomes) == len(gerada["grade"]):
-            grade_tela = _com_nomes(gerada["grade"], nomes)
-        else:
-            grade_tela = gerada["grade"]
+        grade_tela = _com_nomes(gerada["grade"], nomes)
         with st.expander("Grade colorida"):
             st.html(tabela_mensal(grade_tela, foto["ano"], foto["mes"]))
 

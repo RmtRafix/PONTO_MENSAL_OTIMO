@@ -11,6 +11,7 @@ from modelo import (
     REGRAS_GERAIS,
     decodificar_classificacao,
     legenda_letras,
+    padrao_da_regra,
     legenda_turnos,
     semana_fraca,
 )
@@ -237,14 +238,16 @@ def painel_loja(mensal=False, equipe=True, mostrar_regras=None):
                     st.sidebar.markdown(f"**{grupo_atual}**")
                 st.sidebar.checkbox(
                     regra["rotulo"],
-                    value=True,
+                    value=padrao_da_regra(regra),
                     key=f"regra_{regra['id']}",
                     help=regra["ajuda"],
                     disabled=regra["fixa"],
                     persist_state="session",
                 )
             regras = {
-                regra["id"]: bool(st.session_state.get(f"regra_{regra['id']}", True))
+                regra["id"]: bool(
+                    st.session_state.get(f"regra_{regra['id']}", padrao_da_regra(regra))
+                )
                 for regra in lista
             }
         feriados = feriados_no_mes(ano, mes)
