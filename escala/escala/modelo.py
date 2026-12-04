@@ -47,6 +47,7 @@ PESO_ESPALHAR = 25
 PESO_FECHAMENTO = 40
 PESO_SIMULTANEO = 80
 PASSO_MANHA = 40
+TURNO_VARIAVEL = "Variável"
 
 REGRAS = [
     {
@@ -218,6 +219,7 @@ CARGOS = (
         "pref_inicio": False,
         "pico": False,
         "fim_de_semana": False,
+        "turno_pessoa": True,
         "padrao_qtd": 3,
         "padrao_abertura": 1,
         "padrao_fechamento": 1,
@@ -792,6 +794,37 @@ def _codigo_dia(solver, x, balconista, dia, turnos):
     return "F"
 
 
+def opcoes_turno_pessoa(classificacao, jornada_min=None):
+    # O horário mostrado é o de segunda a sexta. Sábado e domingo usam o mesmo código quando ele existe.
+    horarios = decodificar_classificacao(classificacao)
+    faixas = {}
+    for nome in ("Segunda", "Sábado", "Domingo"):
+        faixa = horarios[nome]
+        if faixa is None:
+            continue
+        for codigo, texto in calcular_horarios_turnos(faixa[0], faixa[1], jornada_min).items():
+            if nome == "Segunda" or codigo not in faixas:
+                faixas[codigo] = texto
+    opcoes = [(TURNO_VARIAVEL, TURNO_VARIAVEL)]
+    for codigo in sorted(faixas, key=lambda item: int(item[1:])):
+        opcoes.append((codigo, f"{codigo} · {faixas[codigo]}"))
+    return opcoes
+
+
+def codigo_turno_pessoa(valor, validos=None):
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return TURNO_VARIAVEL
+    texto = str(valor).strip()
+    if not texto or texto.casefold() in ("variável", "variavel"):
+        return TURNO_VARIAVEL
+    codigo = texto.split("·", 1)[0].strip().upper()
+    if len(codigo) >= 2 and codigo[0] == "T" and codigo[1:].isdigit():
+        if validos is not None and codigo not in validos:
+            return TURNO_VARIAVEL
+        return codigo
+    return TURNO_VARIAVEL
+
+
 def detalhe_do_dia(classificacao, data, regras=None, jornada_min=None):
     horarios = decodificar_classificacao(classificacao)
     nome = DIAS_SEMANA[data.weekday()]
@@ -919,6 +952,7 @@ def gerar_escala_mensal(
     rotulo_equipe="balconistas",
     continuidade=None,
     lacunas_extra=0,
+    turnos_pessoas=None,
 ):
     if travar not in ("semanal", "mensal"):
         raise ValueError("O travamento da escala é semanal ou mensal.")
@@ -1393,29 +1427,51 @@ def gerar_escala_mensal(
 
     # Semanal: de segunda a sexta o turno se repete dentro da semana, quando der.
     # Mensal: o turno que a pessoa fizer vale todos os dias do mês.
+    # Fiscal: a tabela escolhe o turno. Variável fica fora dessa trava.
     escalas_usadas = []
     codigos_mes = []
     for dia in datas:
         for turno in turnos_por_data[dia]:
             if turno not in codigos_mes:
                 codigos_mes.append(turno)
-    if travar == "mensal" and regras["turno_mensal"]:
+
+    def travar_um_turno(balconista):
+        usos = []
+        for turno in codigos_mes:
+            trabalhos = [
+                x[(balconista, dia, turno)]
+                for dia in datas
+                if turno in turnos_por_data[dia]
+            ]
+            usa = model.NewBoolVar(f"trava_mes_{balconista}_{turno}")
+            if trabalhos:
+                model.AddMaxEquality(usa, trabalhos)
+            else:
+                model.Add(usa == 0)
+            usos.append(usa)
+        if usos:
+            model.Add(sum(usos) <= 1)
+
+    def travar_turno_escolhido(balconista, codigo):
+        for dia in datas:
+            for turno in turnos_por_data[dia]:
+                if turno != codigo:
+                    model.Add(x[(balconista, dia, turno)] == 0)
+
+    if turnos_pessoas is not None:
+        validos = set(codigos_mes)
+        for indice, balconista in enumerate(balconistas):
+            bruto = turnos_pessoas[indice] if indice < len(turnos_pessoas) else TURNO_VARIAVEL
+            codigo = codigo_turno_pessoa(bruto, validos)
+            if codigo == TURNO_VARIAVEL:
+                continue
+            travar_turno_escolhido(balconista, codigo)
+        if travar == "mensal" and regras["turno_mensal"]:
+            for lacuna in lacunas:
+                travar_um_turno(lacuna)
+    elif travar == "mensal" and regras["turno_mensal"]:
         for balconista in equipe:
-            usos = []
-            for turno in codigos_mes:
-                trabalhos = [
-                    x[(balconista, dia, turno)]
-                    for dia in datas
-                    if turno in turnos_por_data[dia]
-                ]
-                usa = model.NewBoolVar(f"trava_mes_{balconista}_{turno}")
-                if trabalhos:
-                    model.AddMaxEquality(usa, trabalhos)
-                else:
-                    model.Add(usa == 0)
-                usos.append(usa)
-            if usos:
-                model.Add(sum(usos) <= 1)
+            travar_um_turno(balconista)
     elif regras["pref_turno_semanal"]:
         for indice_semana, semana in enumerate(semanas):
             dias_uteis = [dia for dia in semana[:5] if dia in no_mes]
@@ -1586,6 +1642,7 @@ def gerar_escala_mensal(
                 rotulo_equipe,
                 continuidade,
                 pool_de_lacunas(),
+                turnos_pessoas,
             )
         complemento = ""
         if antes:
@@ -1650,6 +1707,7 @@ def diagnosticar_escala(
     qtd_domingo=None,
     auditar_fechamento=True,
     continuidade=None,
+    turnos_pessoas=None,
 ):
     regras = normalizar_regras(regras)
     jornada_min = _minutos_jornada(jornada_min)
@@ -1994,7 +2052,31 @@ def diagnosticar_escala(
                         f"{nome}: três folgas seguidas em {datas_txt}, contando o mês anterior."
                     )
 
-    if travar == "mensal" and regras["turno_mensal"]:
+    if turnos_pessoas is not None:
+        validos = set()
+        for dia in datas:
+            validos.update(detalhes[dia]["turnos"])
+        indice_pessoa = 0
+        for nome, linha in grade_ok:
+            if _eh_lacuna(nome):
+                if travar == "mensal" and regras["turno_mensal"]:
+                    usados = sorted({valor for valor in linha.values() if valor not in ("", "F")})
+                    if len(usados) > 1:
+                        erros.append(
+                            f"{nome} usa {', '.join(usados)} no mês. O travamento mensal pede um turno só."
+                        )
+                continue
+            bruto = turnos_pessoas[indice_pessoa] if indice_pessoa < len(turnos_pessoas) else TURNO_VARIAVEL
+            indice_pessoa += 1
+            codigo = codigo_turno_pessoa(bruto, validos)
+            if codigo == TURNO_VARIAVEL:
+                continue
+            usados = sorted({valor for valor in linha.values() if valor not in ("", "F")})
+            if any(valor != codigo for valor in usados):
+                erros.append(
+                    f"{nome} usa {', '.join(usados)} no mês. O turno escolhido é {codigo}."
+                )
+    elif travar == "mensal" and regras["turno_mensal"]:
         for nome, linha in grade_ok:
             usados = sorted({valor for valor in linha.values() if valor not in ("", "F")})
             if len(usados) > 1:

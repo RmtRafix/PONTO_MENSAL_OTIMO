@@ -16,8 +16,11 @@ from modelo import (
     diagnosticar_escala,
     gerar_escala_mensal,
     calcular_horarios_turnos,
+    TURNO_VARIAVEL,
+    codigo_turno_pessoa,
     jornada_do_cargo,
     mes_anterior,
+    opcoes_turno_pessoa,
     quinto_dia_util,
     padrao_da_regra,
     regras_aplicaveis,
@@ -84,25 +87,68 @@ def _preparar_nomes(cargo, qtd):
     return [_texto_nome(cargo, valor, indice) for indice, valor in enumerate(nomes[:qtd], 1)]
 
 
-def _nomes_editados(cargo, qtd):
-    quadro = pd.DataFrame({"Nome": _preparar_nomes(cargo, qtd)})
+def _preparar_turnos(cargo, qtd, validos):
+    chave = f"turnos_{cargo['id']}"
+    guardados = st.session_state.get(chave)
+    turnos = list(guardados) if isinstance(guardados, list) else []
+    if len(turnos) < qtd:
+        turnos.extend([TURNO_VARIAVEL] * (qtd - len(turnos)))
+    return [codigo_turno_pessoa(valor, validos) for valor in turnos[:qtd]]
+
+
+def _nomes_editados(cargo, qtd, opcoes_turno=None):
+    nomes = _preparar_nomes(cargo, qtd)
+    coluna_nome = st.column_config.TextColumn(
+        cargo["pessoa"],
+        help=f"Começa como {cargo['pessoa']} 1, {cargo['pessoa']} 2… Troque pelo nome da pessoa.",
+        required=True,
+    )
+    if not opcoes_turno:
+        quadro = pd.DataFrame({"Nome": nomes})
+        editado = st.data_editor(
+            quadro,
+            num_rows="fixed",
+            hide_index=True,
+            width="stretch",
+            key=f"editor_nomes_{cargo['id']}_{qtd}",
+            column_config={"Nome": coluna_nome},
+        )
+        nomes = [_texto_nome(cargo, valor, indice) for indice, valor in enumerate(editado["Nome"], 1)]
+        st.session_state[f"nomes_{cargo['id']}"] = nomes
+        return nomes, None
+
+    validos = {codigo for codigo, _rotulo in opcoes_turno if codigo != TURNO_VARIAVEL}
+    turnos = _preparar_turnos(cargo, qtd, validos)
+    rotulo_por_codigo = dict(opcoes_turno)
+    quadro = pd.DataFrame({
+        "Nome": nomes,
+        "Turno": [rotulo_por_codigo.get(codigo, TURNO_VARIAVEL) for codigo in turnos],
+    })
     editado = st.data_editor(
         quadro,
         num_rows="fixed",
         hide_index=True,
         width="stretch",
-        key=f"editor_nomes_{cargo['id']}_{qtd}",
+        key=f"editor_nomes_{cargo['id']}_{qtd}_{'-'.join(sorted(validos))}",
         column_config={
-            "Nome": st.column_config.TextColumn(
-                cargo["pessoa"],
-                help=f"Começa como {cargo['pessoa']} 1, {cargo['pessoa']} 2… Troque pelo nome da pessoa.",
+            "Nome": coluna_nome,
+            "Turno": st.column_config.SelectboxColumn(
+                "Turno",
+                help=(
+                    "Um turno deixa a pessoa nele o mês inteiro. "
+                    "No dia em que esse turno não existe, ela folga. "
+                    "Variável pode mudar de turno para fechar a cobertura."
+                ),
+                options=[rotulo for _codigo, rotulo in opcoes_turno],
                 required=True,
-            )
+            ),
         },
     )
     nomes = [_texto_nome(cargo, valor, indice) for indice, valor in enumerate(editado["Nome"], 1)]
+    turnos = [codigo_turno_pessoa(valor, validos) for valor in editado["Turno"]]
     st.session_state[f"nomes_{cargo['id']}"] = nomes
-    return nomes
+    st.session_state[f"turnos_{cargo['id']}"] = turnos
+    return nomes, turnos
 
 
 def _eh_linha_lacuna(valor):
@@ -396,6 +442,11 @@ def _controles(cargo, abre_domingo):
             disabled=True,
             persist_state="session",
             help=(
+                "Para o fiscal, o turno de cada pessoa fica na tabela. "
+                "Quem tem um turno fica nele o mês inteiro. Variável pode mudar de turno. "
+                "A opção semanal continua no código."
+                if cargo.get("turno_pessoa")
+                else
                 "Travado em escala mensal: o turno que a pessoa fizer vale o mês inteiro, "
                 "inclusive sábado e domingo. A opção semanal continua no código."
             ),
@@ -405,6 +456,8 @@ def _controles(cargo, abre_domingo):
     if regras_extras(cargo):
         st.caption("Regras deste cargo. Desligue e gere de novo.")
         for regra in regras_extras(cargo):
+            if cargo.get("turno_pessoa") and regra["id"] == "turno_mensal":
+                continue
             extras[regra["id"]] = st.checkbox(
                 regra["rotulo"],
                 value=padrao_da_regra(regra),
@@ -477,8 +530,19 @@ with st.container(border=True):
     st.caption("Horários dos turnos")
     _mostrar_legenda(loja["classificacao"], foto_atual["jornada_min"])
 
-st.caption(f"Os nomes começam em {cargo['pessoa']} 1, {cargo['pessoa']} 2… Escreva o nome da pessoa na linha.")
-nomes = _nomes_editados(cargo, numeros["qtd"])
+opcoes_turno = None
+if cargo.get("turno_pessoa"):
+    opcoes_turno = opcoes_turno_pessoa(loja["classificacao"], foto_atual["jornada_min"])
+    st.caption(
+        "Escolha o turno de cada fiscal. Quem tem um turno fica nele o mês inteiro, "
+        "inclusive sábado e domingo. No dia em que esse turno não existe, a pessoa folga. "
+        "Variável pode mudar de turno para fechar a cobertura."
+    )
+else:
+    st.caption(f"Os nomes começam em {cargo['pessoa']} 1, {cargo['pessoa']} 2… Escreva o nome da pessoa na linha.")
+nomes, turnos = _nomes_editados(cargo, numeros["qtd"], opcoes_turno)
+if turnos is not None:
+    foto_atual["turnos_pessoas"] = tuple(turnos)
 ano_antes, mes_antes = mes_anterior(loja["ano"], loja["mes"])
 registro_anterior = obter_escala_vigente(loja["id_loja"], ano_antes, mes_antes, cargo["id"])
 por_nome = {}
@@ -615,6 +679,7 @@ if gerar:
                     qtd_domingo=numeros["qtd_domingo"],
                     rotulo_equipe=cargo["rotulo"].lower(),
                     continuidade=continuidade,
+                    turnos_pessoas=turnos,
                 )
                 versao = st.session_state.get(f"versao_{cargo['id']}", 0) + 1
                 st.session_state[f"versao_{cargo['id']}"] = versao
@@ -655,6 +720,7 @@ if validar and gerada and grade_tela is not None:
             qtd_domingo=foto.get("qtd_domingo"),
             auditar_fechamento=cargo["fechamento"],
             continuidade=por_nome,
+            turnos_pessoas=turnos,
         ),
     }
 
@@ -681,6 +747,7 @@ if salvar and gerada and grade_tela is not None:
             qtd_domingo=foto.get("qtd_domingo"),
             auditar_fechamento=cargo["fechamento"],
             continuidade=por_nome,
+            turnos_pessoas=turnos,
         ),
     }
     codigo, substituiu = salvar_escala(foto, grade_tela)
