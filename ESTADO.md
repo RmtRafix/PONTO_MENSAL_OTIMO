@@ -4,6 +4,12 @@ Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz h
 
 Atualizado em 08/12/2026.
 
+## Onde cada versão fica
+
+A branch `main` é a versão de teste do solver. Ela não recebe esta migração. Continua no Streamlit local e no SQLite, para testar o solver.
+
+Esta branch `vps` é a versão da VPS e do MySQL. O que for feito daqui para a frente nesta versão fica nela.
+
 ## O que é
 
 Gerador de escala das filiais da DrogaClara, jornada 5x2. A pessoa trabalha 5 dias e folga 2. O intervalo de 1 hora fica dentro do turno e o solver não posiciona o intervalo: a janela inteira é o turno.
@@ -17,7 +23,7 @@ O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a 
 ## Como rodar
 
 - Poetry, Python `>= 3.13`. Não instale pacote novo sem pedir.
-- Venv que já tem Streamlit e OR-Tools: `C:\Users\Higor Rodrigues\AppData\Local\pypoetry\Cache\virtualenvs\escala-9qGyQUL_-py3.13`. Não crie outra venv. `poetry run` no sandbox cria um ambiente vazio.
+- Venv que já tem Streamlit e OR-Tools: `C:\Users\Higor Rodrigues\AppData\Local\pypoetry\Cache\virtualenvs\escala-9qGyQUL_-py3.13`. Não crie outra venv. `poetry run` no sandbox cria um ambiente vazio. Nessa venv também estão PyMySQL 1.2, SQLAlchemy 2.1, sshtunnel 0.4 e Paramiko 4.
 - App: a partir de `escala/`,
 
 ```text
@@ -39,7 +45,7 @@ Tudo que importa está em `escala/escala/`.
 | `app_pages/mensal.py` | Tela do mês. Gera a grade e grava no banco. |
 | `app_pages/historico.py` | Lista as escalas gravadas, com filtro, e reabre a grade. |
 | `app_pages/referencia.py` | Curva de vendas: um gráfico de dias úteis e outro de fim de semana. |
-| `banco.py` | SQLite da escala gravada. Sem Streamlit. O arquivo fica em `escala/escala/dados/escalas.sqlite`. |
+| `banco.py` | MySQL da escala gravada, banco `escala` na VPS. Sem Streamlit. Na máquina local abre túnel SSH. Na própria VPS, se a porta 3306 responde, liga direto. |
 | `grade.py` | Tabela HTML do mês, usada na geração e no histórico. |
 | `planilha.py` | Excel da escala: capa e grade. Sem Streamlit. |
 | `datalake.py` | Lê o `DATALAKE_PROVISORIO` e calcula dia de pico, hora de pico e turno de pico. Sem Streamlit. |
@@ -47,7 +53,7 @@ Tudo que importa está em `escala/escala/`.
 | `feriados.py` | Feriados nacionais e de Belo Horizonte. Sem Streamlit. |
 | `modelo.py` | Tabelas de horário, cálculo dos turnos e os dois solvers CP-SAT. Sem Streamlit. |
 
-Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy 2, OR-Tools 9 (`ortools.sat.python.cp_model`), openpyxl, pyodbc, dotenv. O `pyodbc` e o `dotenv` só servem ao `BASE_HORA.py`. O deploy na nuvem usa `escala/escala/requirements.txt`, sem esses dois.
+Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy 2, OR-Tools 9 (`ortools.sat.python.cp_model`), openpyxl, pyodbc, dotenv, PyMySQL, SQLAlchemy, sshtunnel e Paramiko. O `pyodbc` só serve ao `BASE_HORA.py`. O `dotenv` lê o `.env` do datalake e o da escala. O deploy na nuvem usa `escala/escala/requirements.txt`, com as bibliotecas do MySQL e sem `pyodbc`.
 
 Tema em `escala/.streamlit/config.toml` e uma cópia em `.streamlit/config.toml` na raiz, para o Streamlit Cloud achar o arquivo. Paleta da Droga Clara, visual claro: azul `#173989`, fundo `#F4F7FC`, vermelho `#D0261E`, folga `#DFF2E8`. A barra de cima e a barra Gerar/Salvar/Exportar são azul com botão claro. Claro e escuro do sistema usam a mesma paleta, para a tela não voltar ao tema escuro.
 
@@ -64,7 +70,7 @@ O deploy no Streamlit Community Cloud ainda não foi feito. A tela de login em h
 - Repositório `RmtRafix/PONTO_MENSAL_OTIMO`, branch `main`
 - Arquivo principal `escala/escala/teste.streamlit.py`
 
-O app na nuvem lê o SQLite e os parquets do repositório. Gravação nova no Cloud não persiste depois que o processo reinicia.
+Os parquets do datalake continuam no repositório. A escala gravada não: ela vai para o MySQL da VPS. No Streamlit Cloud o processo precisaria do `.env` e do túnel, porque não está na VPS.
 
 ## Classificação da filial
 
@@ -112,9 +118,15 @@ Filial, ano, mês, o cargo aberto e os números de cada cargo usam `persist_stat
 
 ## Escala gravada
 
-O botão Salvar escala, na tela do mês, grava a grade que está na tela. O banco é SQLite, em `escala/escala/dados/escalas.sqlite`, para migrar depois para MySQL.
+O botão Salvar escala, na tela do mês, grava a grade que está na tela no MySQL da VPS, banco `escala`, tabela `escalas`. As credenciais saem do `.env`: `DB_USER`, `DB_PASSWORD`, `SERVIDOR_VPS` e `BASE_DADOS_VPS`. O túnel usa `SSH_HOST`, `SSH_USER` e `SSH_PASSWORD`. Se `SERVIDOR_VPS` porta 3306 responde, a conexão é direta. Se não responde, `banco.py` abre o túnel e entra no MySQL por `127.0.0.1` na VPS. O processo guarda o túnel e o engine até reiniciar.
 
-Cada gravação tem um código `ddmmaaaa-` mais 8 dígitos. A data é a da gravação. A tabela `escalas` guarda a filial, a classificação, a competência, o cargo, a equipe, os mínimos, o pico e os disponíveis no domingo em colunas, porque são os filtros do histórico. Escala antiga, sem cargo, conta como balconista. A grade vai numa coluna `grade_json`: uma lista de dicionários, uma linha por pessoa. Não é uma tabela de células, porque a escala é sempre lida inteira. No MySQL essa coluna vira `JSON`.
+O login do app entra como `rafa@127.0.0.1` pelo túnel. No servidor, o `root` do MySQL continua `auth_socket` só em `localhost` e o app não usa essa conta.
+
+O banco `escala` tem duas tabelas. `escalas` segue o SQLite do teste: código, data, filial, classificação, competência, cargo, equipe, mínimos, pico e `grade_json`. A linha do teste já está nela, loja 1, novembro de 2026, balconista, código `22112026-41816785`. `usuarios` guarda o login futuro: `email` único, `nome_usuario`, `filial_acesso`, `senha_hash`, `tipo` e `status`, com `id` automático. `filial_acesso` é uma lista JSON, com uma filial ou várias: `[12]` ou `[12, 34]`. Lista vazia e número solto não entram. Ainda não há usuário cadastrado.
+
+O SQLite `escala/escala/dados/escalas.sqlite` não recebe gravação nova. Se a tabela MySQL estiver vazia na primeira conexão do app, as linhas desse arquivo são copiadas. Como a de teste já foi copiada, essa cópia não repete.
+
+Cada gravação tem um código `ddmmaaaa-` mais 8 dígitos. A data é a da gravação. A tabela `escalas` guarda a filial, a classificação, a competência, o cargo, a equipe, os mínimos, o pico e os disponíveis no domingo em colunas, porque são os filtros do histórico. Escala antiga, sem cargo, conta como balconista. A grade vai numa coluna `grade_json` do tipo `JSON`: uma lista de dicionários, uma linha por pessoa. Não é uma tabela de células, porque a escala é sempre lida inteira.
 
 Há uma escala vigente por filial, cargo e mês. Salvar de novo a mesma loja, o mesmo cargo e o mesmo mês apaga a anterior e fica com a nova, com código novo. Cargo diferente na mesma loja e no mesmo mês convive. Balconista também substitui gravação antiga que ainda não tinha a coluna de cargo.
 
