@@ -3,6 +3,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
+from acesso import pode_filial
 from banco import obter_escala_vigente, salvar_escala
 from feriados import feriados_no_mes
 from grade import SIGLA_DIA, tabela_mensal
@@ -720,6 +721,9 @@ if validar and gerada and grade_tela is not None:
 
 if salvar and gerada and grade_tela is not None:
     foto = gerada["parametros"]
+    if not pode_filial(foto["id_loja"]):
+        st.error("Esta filial não está no acesso deste usuário.")
+        st.stop()
     st.session_state[f"diagnostico_{cargo['id']}"] = {
         "assinatura": _assinatura(gerada["grade"]),
         "resultado": diagnosticar_escala(

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from acesso import filiais_permitidas
 from datalake import carregar_bases, montar_referencia
 from feriados import feriados_no_mes
 from modelo import (
@@ -64,11 +65,22 @@ def estilo_escala(df):
     return df.style.map(colorir_celula, subset=colunas)
 
 
+def _lojas_do_acesso():
+    permitidas = set(filiais_permitidas())
+    return {loja: classe for loja, classe in ID_LOJA_CLASS.items() if loja in permitidas}
+
+
 def painel_loja(mensal=False, equipe=True, mostrar_regras=None):
     st.sidebar.image(LOGO_DROGA_CLARA, width="stretch")
     st.sidebar.header("Parâmetros da loja")
+    lojas = _lojas_do_acesso()
+    if not lojas:
+        st.sidebar.error("Este usuário não tem filial de acesso.")
+        st.stop()
+    if "filial" in st.session_state and st.session_state["filial"] not in lojas:
+        st.session_state["filial"] = next(iter(lojas))
     id_loja = st.sidebar.selectbox(
-        "Filial", ID_LOJA_CLASS, key="filial", persist_state="session"
+        "Filial", lojas, key="filial", persist_state="session"
     )
     classificacao = ID_LOJA_CLASS[id_loja]
     st.sidebar.markdown(f"**Classificação:** {classificacao}")

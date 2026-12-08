@@ -2,6 +2,7 @@ from datetime import date
 
 import streamlit as st
 
+from acesso import filiais_permitidas, pode_filial
 from banco import listar_escalas, obter_escala
 from grade import tabela_mensal
 from modelo import CARGOS, cargo_por_id
@@ -34,7 +35,10 @@ st.caption(
 with st.container(border=True):
     coluna_codigo, coluna_filial, coluna_ano, coluna_mes, coluna_cargo = st.columns(5)
     codigo = coluna_codigo.text_input("Código", key="hist_codigo", placeholder="ddmmaaaa-")
-    opcoes_filial = ["Todas", *ID_LOJA_CLASS.keys()]
+    permitidas = filiais_permitidas()
+    opcoes_filial = ["Todas", *permitidas]
+    if "hist_filial" in st.session_state and st.session_state["hist_filial"] not in opcoes_filial:
+        st.session_state["hist_filial"] = "Todas"
     filial = coluna_filial.selectbox(
         "Filial",
         opcoes_filial,
@@ -61,6 +65,9 @@ with st.container(border=True):
         criado_ate = coluna_ate.date_input("Gravada até", value=date.today(), key="hist_ate")
 
 id_loja = None if filial == "Todas" else int(filial)
+if id_loja is not None and not pode_filial(id_loja):
+    st.error("Esta filial não está no acesso deste usuário.")
+    st.stop()
 ano_filtro = None if ano == "Todos" else int(ano)
 mes_filtro = None if mes == "Todos" else MESES.index(mes) + 1
 encontradas = listar_escalas(
@@ -72,6 +79,9 @@ encontradas = listar_escalas(
     criado_ate=criado_ate,
     cargo=cargo_filtro,
 )
+if not encontradas.empty:
+    encontradas = encontradas[encontradas["id_loja"].astype(int).isin(filiais_permitidas())]
+    encontradas = encontradas.reset_index(drop=True)
 
 st.metric("Escalas encontradas", len(encontradas))
 if encontradas.empty:
@@ -122,6 +132,9 @@ escolhida = st.selectbox(
 registro = obter_escala(escolhida)
 if registro is None:
     st.error("Essa escala não está mais no banco.")
+    st.stop()
+if not pode_filial(registro["id_loja"]):
+    st.error("Esta filial não está no acesso deste usuário.")
     st.stop()
 
 st.subheader(registro["codigo"])

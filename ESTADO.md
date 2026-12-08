@@ -16,7 +16,7 @@ Gerador de escala das filiais da DrogaClara, jornada 5x2. A pessoa trabalha 5 di
 
 A presença do turno depende do cargo. Balconista, fiscal, líder e operador têm 42 horas de trabalho na semana. Farmacêutico tem 40. O intervalo não entra nessas horas e só existe nos 5 dias trabalhados, então a presença somada de cinco turnos longos é 47 horas (42 + 5) ou 45 horas (40 + 5). Não é 49 nem 47 no farmacêutico: isso somaria intervalo também nos dois dias de folga. Cada turno longo de 42 horas é 9h24 (8h24 de trabalho + 1 h). O de 40 horas é 9h. Se a loja abre menos que essa presença, o turno vai da abertura ao fechamento e a semana fica abaixo das 47 h ou 45 h.
 
-A navegação tem três abas: Escala mensal, Referência de vendas e Histórico. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal. A semanal segue só o balconista, já com a presença de 9h24.
+A entrada é um cartão no centro da tela e pede email e senha. O email só entra todo em minúsculas, sem espaço, como está gravado. O botão Sair fica na faixa do usuário, à direita do nome. Usuário inativo não entra. Depois do login, a navegação tem Escala mensal, Referência de vendas e Histórico. A aba Usuários só aparece para ADMIN. Cada pessoa cria e salva escala só nas filiais do próprio `filial_acesso`. O histórico também só lista essas filiais. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal. A semanal segue só o balconista, já com a presença de 9h24.
 
 O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a lista começa em Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1 ou Operador 1, e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula, ETL nem feriado.
 
@@ -40,10 +40,12 @@ Tudo que importa está em `escala/escala/`.
 
 | Arquivo | Função |
 |---|---|
-| `teste.streamlit.py` | Entrada. `st.navigation` no topo: Escala mensal, Referência de vendas e Histórico. |
+| `teste.streamlit.py` | Entrada. Login e, depois, `st.navigation`: Escala mensal, Referência de vendas, Histórico e, para ADMIN, Usuários. |
+| `acesso.py` | Usuário da sessão e as filiais que ele pode usar. Sem banco. |
 | `app_pages/semanal.py` | Tela da semana. Fora da navegação. |
 | `app_pages/mensal.py` | Tela do mês. Gera a grade e grava no banco. |
 | `app_pages/historico.py` | Lista as escalas gravadas, com filtro, e reabre a grade. |
+| `app_pages/usuarios.py` | Cria e edita usuários. Sem a sidebar da loja. |
 | `app_pages/referencia.py` | Curva de vendas: um gráfico de dias úteis e outro de fim de semana. |
 | `banco.py` | MySQL da escala gravada, banco `escala` na VPS. Sem Streamlit. Na máquina local abre túnel SSH. Na própria VPS, se a porta 3306 responde, liga direto. |
 | `grade.py` | Tabela HTML do mês, usada na geração e no histórico. |
@@ -53,7 +55,7 @@ Tudo que importa está em `escala/escala/`.
 | `feriados.py` | Feriados nacionais e de Belo Horizonte. Sem Streamlit. |
 | `modelo.py` | Tabelas de horário, cálculo dos turnos e os dois solvers CP-SAT. Sem Streamlit. |
 
-Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy 2, OR-Tools 9 (`ortools.sat.python.cp_model`), openpyxl, pyodbc, dotenv, PyMySQL, SQLAlchemy, sshtunnel e Paramiko. O `pyodbc` só serve ao `BASE_HORA.py`. O `dotenv` lê o `.env` do datalake e o da escala. O deploy na nuvem usa `escala/escala/requirements.txt`, com as bibliotecas do MySQL e sem `pyodbc`.
+Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy 2, OR-Tools 9 (`ortools.sat.python.cp_model`), openpyxl, pyodbc, dotenv, PyMySQL, SQLAlchemy, sshtunnel, Paramiko e bcrypt. O `pyodbc` só serve ao `BASE_HORA.py`. O `dotenv` lê o `.env` do datalake e o da escala. O `bcrypt` grava a senha do usuário. O deploy na nuvem usa `escala/escala/requirements.txt`, com as bibliotecas do MySQL e sem `pyodbc`.
 
 Tema em `escala/.streamlit/config.toml` e uma cópia em `.streamlit/config.toml` na raiz, para o Streamlit Cloud achar o arquivo. Paleta da Droga Clara, visual claro: azul `#173989`, fundo `#F4F7FC`, vermelho `#D0261E`, folga `#DFF2E8`. A barra de cima e a barra Gerar/Salvar/Exportar são azul com botão claro. Claro e escuro do sistema usam a mesma paleta, para a tela não voltar ao tema escuro.
 
@@ -122,7 +124,7 @@ O botão Salvar escala, na tela do mês, grava a grade que está na tela no MySQ
 
 O login do app entra como `rafa@127.0.0.1` pelo túnel. No servidor, o `root` do MySQL continua `auth_socket` só em `localhost` e o app não usa essa conta.
 
-O banco `escala` tem duas tabelas. `escalas` segue o SQLite do teste: código, data, filial, classificação, competência, cargo, equipe, mínimos, pico e `grade_json`. A linha do teste já está nela, loja 1, novembro de 2026, balconista, código `22112026-41816785`. `usuarios` guarda o login futuro: `email` único, `nome_usuario`, `filial_acesso`, `senha_hash`, `tipo` e `status`, com `id` automático. `filial_acesso` é uma lista JSON, com uma filial ou várias: `[12]` ou `[12, 34]`. Lista vazia e número solto não entram. Ainda não há usuário cadastrado.
+O banco `escala` tem duas tabelas. `escalas` segue o SQLite do teste: código, data, filial, classificação, competência, cargo, equipe, mínimos, pico e `grade_json`. A linha do teste já está nela, loja 1, novembro de 2026, balconista, código `22112026-41816785`. `usuarios` guarda quem acessa o sistema: `email` único, `nome_usuario`, `filial_acesso`, `senha_hash`, `tipo` e `status`, com `id` automático. `filial_acesso` é uma lista JSON, com uma filial ou várias: `[12]` ou `[12, 34]`. Lista vazia e número solto não entram. O tipo só aceita GERENTE, SUPERVISOR e ADMIN. O status só aceita ATIVO e INATIVO. A senha nova vira hash bcrypt; na edição, senha em branco mantém a atual. A aba Usuários cria e edita esses campos e só abre para ADMIN. Quando o cadastro novo entra, a tela mostra a confirmação e o formulário volta vazio, em Novo usuário. Na edição, a confirmação aparece e os dados do usuário continuam na tela. O login compara a senha com o hash. Quem não é ADMIN não vê essa aba. A filial da sidebar, a geração, o salvamento e o histórico ficam nas filiais do usuário logado.
 
 O SQLite `escala/escala/dados/escalas.sqlite` não recebe gravação nova. Se a tabela MySQL estiver vazia na primeira conexão do app, as linhas desse arquivo são copiadas. Como a de teste já foi copiada, essa cópia não repete.
 

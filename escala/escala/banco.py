@@ -274,6 +274,39 @@ def _garantir_schema(motor, banco):
                 """
             )
         )
+        restricoes = {
+            linha[0].lower()
+            for linha in conexao.execute(
+                text(
+                    """
+                    SELECT CONSTRAINT_NAME
+                    FROM information_schema.TABLE_CONSTRAINTS
+                    WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'usuarios'
+                    """
+                ),
+                {"banco": banco},
+            ).all()
+        }
+        if "chk_usuarios_tipo" not in restricoes:
+            conexao.execute(
+                text(
+                    """
+                    ALTER TABLE usuarios
+                    ADD CONSTRAINT chk_usuarios_tipo
+                    CHECK (tipo IN ('GERENTE', 'SUPERVISOR', 'ADMIN'))
+                    """
+                )
+            )
+        if "chk_usuarios_status" not in restricoes:
+            conexao.execute(
+                text(
+                    """
+                    ALTER TABLE usuarios
+                    ADD CONSTRAINT chk_usuarios_status
+                    CHECK (status IN ('ATIVO', 'INATIVO'))
+                    """
+                )
+            )
         return _importar_sqlite(conexao)
 
 
@@ -537,3 +570,199 @@ def obter_escala(codigo):
     if linha is None:
         return None
     return _registro(linha)
+
+
+TIPOS_USUARIO = ("GERENTE", "SUPERVISOR", "ADMIN")
+STATUS_USUARIO = ("ATIVO", "INATIVO")
+
+
+def _hash_senha(senha):
+    import bcrypt
+
+    return bcrypt.hashpw(senha.encode("utf-8"), bcrypt.gensalt()).decode("ascii")
+
+
+def _filiais_lista(valor):
+    if isinstance(valor, str):
+        valor = json.loads(valor)
+    if not isinstance(valor, (list, tuple)) or not valor:
+        raise ValueError("Escolha ao menos uma filial.")
+    filiais = []
+    for item in valor:
+        filial = int(item)
+        if filial not in filiais:
+            filiais.append(filial)
+    return sorted(filiais)
+
+
+def _validar_usuario(email, nome, filiais, tipo, status, senha, exigir_senha):
+    email = (email or "").strip().lower()
+    nome = (nome or "").strip()
+    if "@" not in email or email.startswith("@") or email.endswith("@") or " " in email:
+        raise ValueError("Informe um email válido.")
+    if not nome:
+        raise ValueError("Informe o nome do usuário.")
+    if len(nome) > 120:
+        raise ValueError("O nome do usuário passa de 120 caracteres.")
+    if tipo not in TIPOS_USUARIO:
+        raise ValueError("O tipo precisa ser GERENTE, SUPERVISOR ou ADMIN.")
+    if status not in STATUS_USUARIO:
+        raise ValueError("O status precisa ser ATIVO ou INATIVO.")
+    filiais = _filiais_lista(filiais)
+    senha = senha or ""
+    if exigir_senha and not senha.strip():
+        raise ValueError("Informe a senha.")
+    if senha and len(senha) < 6:
+        raise ValueError("A senha precisa ter pelo menos 6 caracteres.")
+    return email, nome, filiais, senha
+
+
+def _usuario_publico(linha):
+    registro = dict(linha)
+    registro.pop("senha_hash", None)
+    registro["id"] = int(registro["id"])
+    registro["filial_acesso"] = _filiais_lista(registro["filial_acesso"])
+    return registro
+
+
+def _erro_usuario(erro):
+    texto = str(erro).lower()
+    if "chk_usuarios_filial_acesso" in texto:
+        raise ValueError("Escolha ao menos uma filial.") from None
+    if "chk_usuarios_tipo" in texto:
+        raise ValueError("O tipo precisa ser GERENTE, SUPERVISOR ou ADMIN.") from None
+    if "chk_usuarios_status" in texto:
+        raise ValueError("O status precisa ser ATIVO ou INATIVO.") from None
+    raise ValueError("Já existe um usuário com esse email.") from None
+
+
+def listar_usuarios():
+    with engine().connect() as conexao:
+        linhas = conexao.execute(
+            text(
+                """
+                SELECT id, email, nome_usuario, filial_acesso, tipo, status
+                FROM usuarios
+                ORDER BY nome_usuario, email
+                """
+            )
+        ).mappings().all()
+    return [_usuario_publico(linha) for linha in linhas]
+
+
+def obter_usuario(usuario_id):
+    with engine().connect() as conexao:
+        linha = conexao.execute(
+            text(
+                """
+                SELECT id, email, nome_usuario, filial_acesso, tipo, status
+                FROM usuarios
+                WHERE id = :id
+                """
+            ),
+            {"id": int(usuario_id)},
+        ).mappings().first()
+    if linha is None:
+        return None
+    return _usuario_publico(linha)
+
+
+def criar_usuario(email, nome_usuario, filial_acesso, senha, tipo, status="ATIVO"):
+    email, nome, filiais, senha = _validar_usuario(
+        email, nome_usuario, filial_acesso, tipo, status, senha, True
+    )
+    try:
+        with engine().begin() as conexao:
+            conexao.execute(
+                text(
+                    """
+                    INSERT INTO usuarios (
+                        email, nome_usuario, filial_acesso, senha_hash, tipo, status
+                    ) VALUES (
+                        :email, :nome_usuario, CAST(:filial_acesso AS JSON),
+                        :senha_hash, :tipo, :status
+                    )
+                    """
+                ),
+                {
+                    "email": email,
+                    "nome_usuario": nome,
+                    "filial_acesso": json.dumps(filiais),
+                    "senha_hash": _hash_senha(senha),
+                    "tipo": tipo,
+                    "status": status,
+                },
+            )
+            return int(conexao.execute(text("SELECT LAST_INSERT_ID()")).scalar())
+    except IntegrityError as erro:
+        _erro_usuario(erro)
+
+
+def atualizar_usuario(usuario_id, email, nome_usuario, filial_acesso, tipo, status, senha=None):
+    email, nome, filiais, senha = _validar_usuario(
+        email, nome_usuario, filial_acesso, tipo, status, senha, False
+    )
+    dados = {
+        "id": int(usuario_id),
+        "email": email,
+        "nome_usuario": nome,
+        "filial_acesso": json.dumps(filiais),
+        "tipo": tipo,
+        "status": status,
+    }
+    sql = """
+        UPDATE usuarios
+        SET email = :email,
+            nome_usuario = :nome_usuario,
+            filial_acesso = CAST(:filial_acesso AS JSON),
+            tipo = :tipo,
+            status = :status
+    """
+    if senha:
+        dados["senha_hash"] = _hash_senha(senha)
+        sql += ", senha_hash = :senha_hash"
+    sql += " WHERE id = :id"
+    try:
+        with engine().begin() as conexao:
+            resultado = conexao.execute(text(sql), dados)
+            if resultado.rowcount == 0:
+                raise ValueError("Esse usuário não está mais cadastrado.")
+    except IntegrityError as erro:
+        _erro_usuario(erro)
+
+
+def autenticar(email, senha):
+    import bcrypt
+
+    informado = email or ""
+    if (
+        not informado
+        or informado != informado.lower()
+        or informado != informado.strip()
+        or " " in informado
+        or "@" not in informado
+    ):
+        raise ValueError("Use o email todo em minúsculas, sem espaço.")
+    if not senha:
+        raise ValueError("Informe a senha.")
+    with engine().connect() as conexao:
+        linha = conexao.execute(
+            text(
+                """
+                SELECT id, email, nome_usuario, filial_acesso, senha_hash, tipo, status
+                FROM usuarios
+                WHERE email = :email
+                """
+            ),
+            {"email": informado},
+        ).mappings().first()
+    if linha is None:
+        raise ValueError("Email ou senha não conferem.")
+    hash_banco = linha["senha_hash"]
+    if isinstance(hash_banco, str):
+        hash_banco = hash_banco.encode("utf-8")
+    if not bcrypt.checkpw(senha.encode("utf-8"), hash_banco):
+        raise ValueError("Email ou senha não conferem.")
+    if linha["status"] != "ATIVO":
+        raise ValueError("Este usuário está inativo.")
+    return _usuario_publico(linha)
