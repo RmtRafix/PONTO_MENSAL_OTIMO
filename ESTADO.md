@@ -14,11 +14,11 @@ Esta branch `vps` é a versão da VPS e do MySQL. O que for feito daqui para a f
 
 Gerador de escala das filiais da DrogaClara, jornada 5x2. A pessoa trabalha 5 dias e folga 2. O intervalo de 1 hora fica dentro do turno e o solver não posiciona o intervalo: a janela inteira é o turno.
 
-A presença do turno depende do cargo. Balconista, fiscal, líder e operador têm 42 horas de trabalho na semana. Farmacêutico tem 40. O intervalo não entra nessas horas e só existe nos 5 dias trabalhados, então a presença somada de cinco turnos longos é 47 horas (42 + 5) ou 45 horas (40 + 5). Não é 49 nem 47 no farmacêutico: isso somaria intervalo também nos dois dias de folga. Cada turno longo de 42 horas é 9h24 (8h24 de trabalho + 1 h). O de 40 horas é 9h. Se a loja abre menos que essa presença, o turno vai da abertura ao fechamento e a semana fica abaixo das 47 h ou 45 h.
+A presença do turno depende do cargo. Balconista, fiscal, líder, operador, faxineira e repositor têm 42 horas de trabalho na semana. Farmacêutico tem 40. O intervalo não entra nessas horas e só existe nos 5 dias trabalhados, então a presença somada de cinco turnos longos é 47 horas (42 + 5) ou 45 horas (40 + 5). Não é 49 nem 47 no farmacêutico: isso somaria intervalo também nos dois dias de folga. Cada turno longo de 42 horas é 9h24 (8h24 de trabalho + 1 h). O de 40 horas é 9h. Se a loja abre menos que essa presença, o turno vai da abertura ao fechamento e a semana fica abaixo das 47 h ou 45 h.
 
 A entrada é um cartão no centro da tela e pede email e senha. O email só entra todo em minúsculas, sem espaço, como está gravado. O botão Sair fica na faixa do usuário, à direita do nome. Usuário inativo não entra. Depois do login, a navegação tem Escala mensal, Referência de vendas e Histórico. A aba Usuários só aparece para ADMIN. Cada pessoa cria e salva escala só nas filiais do próprio `filial_acesso`. O histórico também só lista essas filiais. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal. A semanal segue só o balconista, já com a presença de 9h24.
 
-O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a lista começa em Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1 ou Operador 1, e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula, ETL nem feriado.
+O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a lista começa em Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1, Operador 1, Faxineira 1 ou Repositor 1, e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula, ETL nem feriado.
 
 ## Como rodar
 
@@ -132,7 +132,7 @@ Cada gravação tem um código `ddmmaaaa-` mais 8 dígitos. A data é a da grava
 
 Há uma escala vigente por filial, cargo e mês. Salvar de novo a mesma loja, o mesmo cargo e o mesmo mês apaga a anterior e fica com a nova, com código novo. Cargo diferente na mesma loja e no mesmo mês convive. Balconista também substitui gravação antiga que ainda não tinha a coluna de cargo.
 
-O Histórico filtra por código, filial, ano, mês, cargo e data de gravação, e reabre a mesma grade. Na geração, a coluna começa como Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1 ou Operador 1 e aceita o nome da pessoa. Gerar, Salvar e Exportar ficam na mesma barra, na aba do cargo. O Excel tem a capa com a filial, o cargo e a competência, e a aba da grade. O histórico também exporta a escala aberta.
+O Histórico filtra por código, filial, ano, mês, cargo e data de gravação, e reabre a mesma grade. Na geração, a coluna começa como Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1, Operador 1, Faxineira 1 ou Repositor 1 e aceita o nome da pessoa. Gerar, Salvar e Exportar ficam na mesma barra, na aba do cargo. O Excel tem a capa com a filial, o cargo e a competência, e a aba da grade. O histórico também exporta a escala aberta.
 
 ## Regras da escala semanal
 
@@ -216,7 +216,7 @@ O turno travado no mês continua valendo só dentro do mês gerado. Não prende 
 
 ## Cargos
 
-A escala mensal tem cinco abas: Balconistas, Fiscais de loja, Líder de loja, Farmacêuticos e Operadores de loja. Gerar, Validar, Salvar e Exportar valem para a aba aberta. Cada cargo tem a própria grade, os próprios números e o próprio travamento. A gravação leva o cargo.
+A escala mensal tem sete abas: Balconistas, Fiscais de loja, Líder de loja, Farmacêuticos, Operadores de loja, Faxineiras e Repositores. Gerar, Validar, Salvar e Exportar valem para a aba aberta. Cada cargo tem a própria grade, os próprios números e o próprio travamento. A gravação leva o cargo.
 
 Regras gerais, na barra lateral, para qualquer cargo:
 
@@ -242,6 +242,8 @@ O que cada cargo pede além disso:
 | Líder de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
 | Farmacêuticos | só equipe e simultâneos | usa o mesmo simultâneo | mensal, select travado; turno por pessoa na tabela | sim | 40 h, presença 9h |
 | Operadores de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | sim | 42 h, presença 9h24 |
+| Faxineiras | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
+| Repositores | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
 
 Domingo próprio dos balconistas: abertura, fechamento e simultâneos não passam dos de segunda a sábado. Disponíveis aos domingos é um teto: no máximo esse tanto trabalha em cada domingo. O padrão é a equipe inteira, então o teto só aperta quando o número baixa. Feriado continua com a cobertura de domingo que o cargo já usa. Cargo sem domingo próprio repete no domingo aberto os números da semana.
 
@@ -268,7 +270,7 @@ T1 é o azul mais claro. Quanto maior o número, mais escuro o turno, até o azu
 ## O que não fazer sem combinar
 
 - Não instalar stack nova.
-- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. O teto de cinco dias de trabalho seguidos também é duro, e não depende da semana de segunda a domingo. O teto de dois domingos seguidos também é duro e não desliga. Abertura e fechamento continuam pisos duros nos cargos que têm esses números. Não recolocar a 5x2 de exatamente 5 turnos em qualquer 7 dias corridos: isso impede o revezamento de domingo. Sábado com domingo entra na conta de reduzir duas folgas seguidas. A flag de feriado começa desmarcada e não cria uma terceira folga na semana. Dia de pico mais cheio também começa desmarcado. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. A tela deixa esse parâmetro travado em mensal: não reabilitar a escolha semanal sem o usuário pedir. A opção e a regra semanal continuam no código. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico ou operador. Não voltar a tratar a escala inviável como erro de tela: a grade sai com lacuna. O simultâneo pedido também se completa com lacuna, em vez de a grade ficar abaixo desse número.
+- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. O teto de cinco dias de trabalho seguidos também é duro, e não depende da semana de segunda a domingo. O teto de dois domingos seguidos também é duro e não desliga. Abertura e fechamento continuam pisos duros nos cargos que têm esses números. Não recolocar a 5x2 de exatamente 5 turnos em qualquer 7 dias corridos: isso impede o revezamento de domingo. Sábado com domingo entra na conta de reduzir duas folgas seguidas. A flag de feriado começa desmarcada e não cria uma terceira folga na semana. Dia de pico mais cheio também começa desmarcado. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. A tela deixa esse parâmetro travado em mensal: não reabilitar a escolha semanal sem o usuário pedir. A opção e a regra semanal continuam no código. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico, operador, faxineira ou repositor. Não voltar a tratar a escala inviável como erro de tela: a grade sai com lacuna. O simultâneo pedido também se completa com lacuna, em vez de a grade ficar abaixo desse número.
 - Não somar o intervalo nos dois dias de folga. 42 h de trabalho fecham em 47 h de presença; 40 h fecham em 45 h. Não usar 49 h para quem trabalha 42 h, nem 47 h para o farmacêutico. Não obrigar a soma quando o dia é mais curto que o turno: ninguém fica depois do fechamento.
 - Não tirar a escolha de turno por pessoa da tabela. Ela vale para todo cargo: turno marcado fica o mês inteiro, Variável pode mudar. Não transformar Variável em turno único nem soltar quem marcou um turno. Variável abertura e Variável fechamento são duros: a primeira só nos três primeiros turnos do dia, a segunda só nos dois últimos. Não transformar essa faixa em preferência. Não obrigar a mulher a trabalhar no domingo. O duro dela é não trabalhar dois domingos seguidos. Não aplicar isso ao homem. O homem continua no teto de dois domingos seguidos. Se o turno marcado da mulher não existe no domingo, a regra dela não entra. Lacuna continua na regra do homem.
 - Não exigir os turnos do meio em todo dia. Eles não cobrem a abertura nem o fechamento, e no dia curto ficam desligados de propósito.

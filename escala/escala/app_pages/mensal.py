@@ -406,6 +406,16 @@ def _controles(cargo, abre_domingo):
             "fechamento": "Operadores no fechamento",
             "simultaneos": "Operadores simultâneos",
         },
+        "faxineira": {
+            "abertura": "Faxineiras na abertura",
+            "fechamento": "Faxineiras no fechamento",
+            "simultaneos": "Faxineiras simultâneas",
+        },
+        "repositor": {
+            "abertura": "Repositores na abertura",
+            "fechamento": "Repositores no fechamento",
+            "simultaneos": "Repositores simultâneos",
+        },
     }
     if campos:
         colunas = st.columns(len(campos))
