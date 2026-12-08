@@ -48,7 +48,7 @@ Tudo que importa está em `escala/escala/`.
 | `app_pages/usuarios.py` | Cria e edita usuários. Sem a sidebar da loja. |
 | `app_pages/referencia.py` | Curva de vendas: um gráfico de dias úteis e outro de fim de semana. |
 | `banco.py` | MySQL da escala gravada, banco `escala` na VPS. Sem Streamlit. Na máquina local abre túnel SSH. Na própria VPS, se a porta 3306 responde, liga direto. |
-| `grade.py` | Tabela HTML do mês, usada na geração e no histórico. |
+| `grade.py` | Tabela HTML do mês, na geração e no histórico. Todo turno na cor do T1. Folga em verde. A última linha, Trabalhando, conta quem não está de folga no dia, inclusive lacuna. |
 | `planilha.py` | Excel da escala: capa e grade. Sem Streamlit. |
 | `datalake.py` | Lê o `DATALAKE_PROVISORIO` e calcula dia de pico, hora de pico e turno de pico. Sem Streamlit. |
 | `painel.py` | Sidebar compartilhada: logo da Droga Clara no topo, filial, mínimos, pico, feriados do mês, legendas. No mês também pede ano e mês. |
@@ -57,22 +57,15 @@ Tudo que importa está em `escala/escala/`.
 
 Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy 2, OR-Tools 9 (`ortools.sat.python.cp_model`), openpyxl, pyodbc, dotenv, PyMySQL, SQLAlchemy, sshtunnel, Paramiko e bcrypt. O `pyodbc` só serve ao `BASE_HORA.py`. O `dotenv` lê o `.env` do datalake e o da escala. O `bcrypt` grava a senha do usuário. O deploy na nuvem usa `escala/escala/requirements.txt`, com as bibliotecas do MySQL e sem `pyodbc`.
 
-Tema em `escala/.streamlit/config.toml` e uma cópia em `.streamlit/config.toml` na raiz, para o Streamlit Cloud achar o arquivo. Paleta da Droga Clara, visual claro: azul `#173989`, fundo `#F4F7FC`, vermelho `#D0261E`, folga `#DFF2E8`. A barra de cima e a barra Gerar/Salvar/Exportar são azul com botão claro. Claro e escuro do sistema usam a mesma paleta, para a tela não voltar ao tema escuro.
+Tema em `escala/.streamlit/config.toml` e uma cópia em `.streamlit/config.toml` na raiz, para o Streamlit Cloud achar o arquivo. Paleta da Droga Clara, visual claro: azul `#173989`, fundo `#F4F7FC`, vermelho `#D0261E`. Na grade colorida, todo turno usa o azul claro do T1, `#E6F4FB`, e a folga usa o verde `#1F9D55`. A barra de cima e a barra Gerar/Salvar/Exportar são azul com botão claro. Claro e escuro do sistema usam a mesma paleta, para a tela não voltar ao tema escuro.
 
 A logo `assets/logo_completo.png` fica no topo da sidebar e na linha do corpo, ao lado de “DrogaClara · Escala da loja · jornada 5x2”. O título da aba é “Escala 5x2 · DrogaClara”.
 
 ## Repositório
 
-GitHub: https://github.com/RmtRafix/PONTO_MENSAL_OTIMO, branch `main`. O commit `6893bd6` inclui o código, o SQLite `escala/escala/dados/escalas.sqlite` e os três parquets do datalake. O `.env` não entra no git: tem senha do SQL Server e token.
+GitHub: https://github.com/RmtRafix/PONTO_MENSAL_OTIMO. Esta versão é a branch `vps`. A `main` continua o teste do solver, no Streamlit local e no SQLite. O `.env` não entra no git: tem senha do SQL Server, do MySQL e do túnel SSH.
 
-A chave SSH deste computador foi recusada pelo GitHub. O `origin` ficou em HTTPS, que é o login que conseguiu enviar.
-
-O deploy no Streamlit Community Cloud ainda não foi feito. A tela de login em https://share.streamlit.io pediu a conta do usuário. Quando entrar:
-
-- Repositório `RmtRafix/PONTO_MENSAL_OTIMO`, branch `main`
-- Arquivo principal `escala/escala/teste.streamlit.py`
-
-Os parquets do datalake continuam no repositório. A escala gravada não: ela vai para o MySQL da VPS. No Streamlit Cloud o processo precisaria do `.env` e do túnel, porque não está na VPS.
+O `origin` está em HTTPS. O deploy no Streamlit Community Cloud não foi feito. A escala gravada desta versão vai para o MySQL da VPS. Os parquets do datalake continuam no repositório.
 
 ## Classificação da filial
 
