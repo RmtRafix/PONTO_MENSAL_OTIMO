@@ -102,8 +102,8 @@ REGRAS = [
     {
         "id": "max_folgas_7dias",
         "grupo": "Duras",
-        "rotulo": "No máximo duas folgas a cada 7 dias",
-        "ajuda": "Em qualquer 7 dias corridos há no máximo duas folgas, começando em qualquer dia. Dia de loja fechada entra. Não desliga.",
+        "rotulo": "Duas folgas a cada 7 dias",
+        "ajuda": "Em qualquer 7 dias corridos há duas folgas, começando em qualquer dia. Não fica com uma só nem com três. Dia de loja fechada entra. Não desliga.",
         "fixa": True,
     },
     {
@@ -1289,9 +1289,13 @@ def gerar_escala_mensal(
             if turnos_pessoas is not None and indice < qtd_balconistas and indice < len(turnos_pessoas):
                 codigo = codigo_turno_pessoa(turnos_pessoas[indice])
             mulher = indice < qtd_balconistas and codigo_genero(bruto) == GENERO_FEMININO
+            # A lacuna cobre o domingo que a 5x2 da equipe não alcança.
+            # Ela continua com duas folgas em cada 7 dias.
+            if indice >= qtd_balconistas:
+                continue
             if mulher and turno_existe_no_domingo(codigo, turnos_domingo):
                 proibir_dois_domingos_mulher(pessoa, passado)
-            elif not mulher:
+            else:
                 limitar_dois_domingos(pessoa, passado)
 
     picos = []
@@ -1460,6 +1464,40 @@ def gerar_escala_mensal(
                     model.Add(sum(termos_folga) <= 2 - constante).OnlyEnforceIf(lacuna_ativa[pessoa])
                 else:
                     model.Add(sum(termos_folga) <= 2 - constante)
+
+        # Duas folgas, não só o teto. Uma folga na janela também é proibido.
+        for pessoa in equipe:
+            for indice in range(len(datas) - 6):
+                janela = datas[indice:indice + 7]
+                soma = sum(folga_dia[(pessoa, dia)] for dia in janela)
+                if pessoa in lacuna_ativa:
+                    model.Add(soma >= 2).OnlyEnforceIf(lacuna_ativa[pessoa])
+                else:
+                    model.Add(soma >= 2)
+            passado = antes.get(pessoa)
+            if not passado:
+                continue
+            for deslocamento in range(1, 7):
+                inicio = primeiro - timedelta(days=deslocamento)
+                janela = [inicio + timedelta(days=passo) for passo in range(7)]
+                if any(dia < primeiro and dia not in passado for dia in janela):
+                    continue
+                constante = sum(
+                    1 for dia in janela if dia < primeiro and _celula_folga(passado[dia])
+                )
+                if constante >= 2:
+                    continue
+                termos_folga = [
+                    folga_dia[(pessoa, dia)]
+                    for dia in janela
+                    if dia >= primeiro and (pessoa, dia) in folga_dia
+                ]
+                if not termos_folga:
+                    continue
+                if pessoa in lacuna_ativa:
+                    model.Add(sum(termos_folga) >= 2 - constante).OnlyEnforceIf(lacuna_ativa[pessoa])
+                else:
+                    model.Add(sum(termos_folga) >= 2 - constante)
 
     # Cada par de duas folgas seguidas entra no objetivo, inclusive sábado com domingo.
     duas_seguidas = []
@@ -2011,7 +2049,12 @@ def diagnosticar_escala(
                 if folgas > 2:
                     erros.append(
                         f"{nome}: {folgas} folgas de {_data_curta(janela[0])} a "
-                        f"{_data_curta(janela[-1])}. Em 7 dias corridos o máximo é 2."
+                        f"{_data_curta(janela[-1])}. Em 7 dias corridos têm de ser 2."
+                    )
+                elif folgas < 2:
+                    erros.append(
+                        f"{nome}: {folgas} folga(s) de {_data_curta(janela[0])} a "
+                        f"{_data_curta(janela[-1])}. Em 7 dias corridos têm de ser 2."
                     )
             for deslocamento in range(1, 7):
                 inicio = primeiro - timedelta(days=deslocamento)
@@ -2019,11 +2062,11 @@ def diagnosticar_escala(
                 marcas = [_folga_na_linha(nome, linha, dia) for dia in janela]
                 if any(marca is None for marca in marcas):
                     continue
-                if sum(marcas) > 2:
+                if sum(marcas) != 2:
                     erros.append(
-                        f"{nome}: {sum(marcas)} folgas de {_data_curta(janela[0])} a "
+                        f"{nome}: {sum(marcas)} folga(s) de {_data_curta(janela[0])} a "
                         f"{_data_curta(janela[-1])}, contando o mês anterior. "
-                        "Em 7 dias corridos o máximo é 2."
+                        "Em 7 dias corridos têm de ser 2."
                     )
 
     for dia in datas:
@@ -2119,7 +2162,6 @@ def diagnosticar_escala(
         for nome, linha in grade_ok:
             passado = antes.get(_nome_chave(nome))
             if _eh_lacuna(nome):
-                erros_dois_domingos(nome, linha, passado)
                 continue
             bruto = None
             if generos is not None and indice_pessoa < len(generos):
