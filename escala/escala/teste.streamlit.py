@@ -58,7 +58,7 @@ pagina = st.navigation(
             icon=":material/calendar_month:",
             default=True,
             help=(
-                "Gera o mês por cargo: balconista, fiscal, líder, farmacêutico e operador."
+                "Gera o mês por cargo: balconista, fiscal, líder, farmacêutico, operador, faxineira e repositor."
             ),
         ),
         st.Page(
