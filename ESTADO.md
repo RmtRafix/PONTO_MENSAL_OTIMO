@@ -249,9 +249,9 @@ O botão Validar confere a grade que está na tela com as regras que continuam v
 
 Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe tem o nome, o gênero e o turno. A sidebar lista a filial, o pico e os feriados do mês. As regras gerais não aparecem. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba e está travado em escala mensal: o select mostra a opção semanal, mas não deixa escolher. A regra semanal continua no solver. Mensal prende o turno o mês inteiro para quem tem turno marcado na tabela. Variável não prende.
 
-No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. Acima da grade, uma legenda em três colunas mostra o horário de cada turno: segunda a sexta, sábado e domingo. O mesmo horário continua na ajuda da coluna. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”.
+No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. Acima da grade, uma legenda em três colunas mostra o horário de cada turno: segunda a sexta, sábado e domingo. O mesmo horário continua na ajuda da coluna. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”. Embaixo do editor e na última linha da grade colorida, a linha Trabalhando conta quantas pessoas não estão de folga naquele dia. Lacuna entra nessa conta.
 
-T1 é o azul mais claro. Quanto maior o número, mais escuro o turno, até o azul `#173989`. Folga em verde (`#DFF2E8`).
+Todo turno usa a cor do T1, azul claro `#E6F4FB`. A folga fica em verde destacado `#1F9D55`.
 
 ## O que não fazer sem combinar
 

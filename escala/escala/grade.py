@@ -1,6 +1,8 @@
 from datetime import date
 from html import escape
 
+import pandas as pd
+
 from feriados import feriados_no_mes
 from modelo import DIAS_SEMANA, quinto_dia_util
 
@@ -11,8 +13,8 @@ TINTA = "#0F1C3F"
 LINHA = "#E4E4E7"
 BRISA = "#E6F4FB"
 TINT = "#DCE5F9"
-FOLGA = "#DFF2E8"
-FOLGA_TINTA = "#05553B"
+FOLGA = "#1F9D55"
+FOLGA_TINTA = "#FFFFFF"
 QUINTO = "#FFF0DB"
 QUINTO_TINTA = "#5C3000"
 VERMELHO = "#D0261E"
@@ -21,26 +23,20 @@ NOME = "#F4F7FC"
 SIGLA_DIA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 
-_ESCALA_COR = [
-    (BRISA, AZUL),
-    ("#D4E6F8", AZUL),
-    ("#C0D6F4", "#12306F"),
-    ("#A4C2EE", TINTA),
-    ("#7EA6E4", BRANCO),
-    ("#5684D4", BRANCO),
-    ("#335EBE", BRANCO),
-    (AZUL, BRANCO),
-]
+def _eh_folga(valor):
+    texto = str(valor).strip().upper()
+    return texto in ("", "F") or texto.startswith("FOLGA")
+
+
+def _eh_trabalho(valor):
+    return not _eh_folga(valor)
 
 
 def _celula(valor):
-    if valor == "F":
-        return FOLGA, FOLGA_TINTA, "600"
+    if _eh_folga(valor) and str(valor).strip() not in ("",):
+        return FOLGA, FOLGA_TINTA, "700"
     if isinstance(valor, str) and valor.startswith("T") and valor[1:].isdigit():
-        indice = int(valor[1:]) - 1
-        if 0 <= indice < len(_ESCALA_COR):
-            fundo, texto = _ESCALA_COR[indice]
-            return fundo, texto, "600"
+        return BRISA, AZUL, "600"
     return BRANCO, TINTA, "400"
 
 
@@ -76,6 +72,15 @@ def _th_dia(conteudo, fundo, texto, titulo, miudo):
         f"border:1px solid {LINHA};text-align:center;min-width:36px;"
         f"font-weight:600;font-size:{tamanho};'>{escape(conteudo)}</th>"
     )
+
+
+def linha_trabalhando(df_mes):
+    linha = {"Balconista": "Trabalhando"}
+    for coluna in df_mes.columns:
+        if coluna == "Balconista":
+            continue
+        linha[coluna] = sum(1 for valor in df_mes[coluna] if _eh_trabalho(valor))
+    return pd.DataFrame([linha])
 
 
 def tabela_mensal(df_mes, ano, mes):
@@ -115,11 +120,26 @@ def tabela_mensal(df_mes, ano, mes):
             )
         linhas.append(f"<tr>{''.join(celulas)}</tr>")
 
+    totais = [
+        "<td style='position:sticky;left:0;z-index:1;background:"
+        f"{AZUL};color:{BRANCO};text-align:left;padding:5px 10px;"
+        f"border:1px solid {AZUL_ESCURO};font-weight:700;white-space:nowrap;'>Trabalhando</td>"
+    ]
+    for coluna in df_mes.columns:
+        if coluna == "Balconista":
+            continue
+        total = sum(1 for valor in df_mes[coluna] if _eh_trabalho(valor))
+        totais.append(
+            f"<td style='background:{TINT};color:{AZUL};text-align:center;"
+            f"padding:5px 0;border:1px solid {LINHA};font-weight:700;"
+            f"font-size:12px;'>{total}</td>"
+        )
+    linhas.append(f"<tr>{''.join(totais)}</tr>")
+
     legenda = (
         "<div style='display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;"
         f"color:{TINTA};font-size:12px;'>"
-        f"<span><b style='color:{AZUL}'>T1</b> abertura</span>"
-        f"<span style='background:{AZUL};color:{BRANCO};padding:0 6px;border-radius:4px;'>T…</span> quanto maior, mais tarde"
+        f"<span style='background:{BRISA};color:{AZUL};padding:0 6px;border-radius:4px;'>T</span> turno"
         f"<span style='background:{FOLGA};color:{FOLGA_TINTA};padding:0 6px;border-radius:4px;'>F</span> folga"
         f"<span style='background:{AZUL_ESCURO};color:{BRANCO};padding:0 6px;border-radius:4px;'>sáb</span>"
         f"<span style='background:{VERMELHO};color:{BRANCO};padding:0 6px;border-radius:4px;'>dom / feriado</span>"

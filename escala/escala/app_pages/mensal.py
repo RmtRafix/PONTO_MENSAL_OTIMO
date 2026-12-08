@@ -5,7 +5,7 @@ import streamlit as st
 
 from banco import obter_escala_vigente, salvar_escala
 from feriados import feriados_no_mes
-from grade import SIGLA_DIA, tabela_mensal
+from grade import SIGLA_DIA, linha_trabalhando, tabela_mensal
 from modelo import (
     CARGOS,
     GENERO_MASCULINO,
@@ -652,6 +652,8 @@ if gerada:
         _aplicar_edicao(gerada, editado)
         st.session_state[chave_gerada] = gerada
         grade_tela = _com_nomes(gerada["grade"], nomes)
+        st.caption("Pessoas trabalhando em cada dia. Lacuna entra na conta.")
+        st.dataframe(linha_trabalhando(grade_tela), hide_index=True, width="stretch")
         with st.expander("Grade colorida"):
             st.html(tabela_mensal(grade_tela, foto["ano"], foto["mes"]))
 
