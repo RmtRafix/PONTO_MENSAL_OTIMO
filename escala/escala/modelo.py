@@ -49,6 +49,12 @@ PESO_FECHAMENTO = 40
 PESO_SIMULTANEO = 80
 PASSO_MANHA = 40
 TURNO_VARIAVEL = "Variável"
+TURNO_VARIAVEL_ABERTURA = "Variável abertura"
+TURNO_VARIAVEL_FECHAMENTO = "Variável fechamento"
+GENERO_MASCULINO = "M"
+GENERO_FEMININO = "F"
+ROTULO_MASCULINO = "Masculino"
+ROTULO_FEMININO = "Feminino"
 
 REGRAS = [
     {
@@ -810,24 +816,71 @@ def opcoes_turno_pessoa(classificacao, jornada_min=None):
         for codigo, texto in calcular_horarios_turnos(faixa[0], faixa[1], jornada_min).items():
             if nome == "Segunda" or codigo not in faixas:
                 faixas[codigo] = texto
-    opcoes = [(TURNO_VARIAVEL, TURNO_VARIAVEL)]
+    opcoes = [
+        (TURNO_VARIAVEL, TURNO_VARIAVEL),
+        (TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_ABERTURA),
+        (TURNO_VARIAVEL_FECHAMENTO, TURNO_VARIAVEL_FECHAMENTO),
+    ]
     for codigo in sorted(faixas, key=lambda item: int(item[1:])):
         opcoes.append((codigo, f"{codigo} · {faixas[codigo]}"))
     return opcoes
 
 
-def codigo_turno_pessoa(valor, validos=None):
+def _texto_opcao(valor):
     if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return ""
+    return str(valor).strip()
+
+
+def codigo_turno_pessoa(valor, validos=None):
+    texto = _texto_opcao(valor)
+    chave = texto.casefold()
+    if not chave or chave in ("variável", "variavel"):
         return TURNO_VARIAVEL
-    texto = str(valor).strip()
-    if not texto or texto.casefold() in ("variável", "variavel"):
-        return TURNO_VARIAVEL
+    if chave in ("variável abertura", "variavel abertura"):
+        return TURNO_VARIAVEL_ABERTURA
+    if chave in ("variável fechamento", "variavel fechamento"):
+        return TURNO_VARIAVEL_FECHAMENTO
     codigo = texto.split("·", 1)[0].strip().upper()
     if len(codigo) >= 2 and codigo[0] == "T" and codigo[1:].isdigit():
         if validos is not None and codigo not in validos:
             return TURNO_VARIAVEL
         return codigo
     return TURNO_VARIAVEL
+
+
+def turnos_da_faixa(turnos, codigo):
+    # A faixa é a do dia. No expediente de um turno só, abertura e fechamento cabem nele.
+    if codigo == TURNO_VARIAVEL_ABERTURA:
+        return list(turnos[:3])
+    if codigo == TURNO_VARIAVEL_FECHAMENTO:
+        return list(turnos[-2:])
+    return list(turnos)
+
+
+def turno_existe_no_domingo(codigo, turnos):
+    # Turno marcado que o domingo não tem: a regra da mulher não entra.
+    if not turnos:
+        return False
+    codigo = codigo_turno_pessoa(codigo)
+    if codigo == TURNO_VARIAVEL:
+        return True
+    if codigo in (TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_FECHAMENTO):
+        return bool(turnos_da_faixa(turnos, codigo))
+    return codigo in turnos
+
+
+def codigo_genero(valor):
+    chave = _texto_opcao(valor).casefold()
+    if chave in ("f", "feminino", "mulher"):
+        return GENERO_FEMININO
+    return GENERO_MASCULINO
+
+
+def rotulo_genero(valor):
+    if codigo_genero(valor) == GENERO_FEMININO:
+        return ROTULO_FEMININO
+    return ROTULO_MASCULINO
 
 
 def detalhe_do_dia(classificacao, data, regras=None, jornada_min=None):
@@ -958,6 +1011,7 @@ def gerar_escala_mensal(
     continuidade=None,
     lacunas_extra=0,
     turnos_pessoas=None,
+    generos=None,
 ):
     if travar not in ("semanal", "mensal"):
         raise ValueError("O travamento da escala é semanal ou mensal.")
@@ -1143,11 +1197,15 @@ def gerar_escala_mensal(
             # O teto é dos disponíveis da equipe. Lacuna é gente que falta, fora dessa conta.
             model.Add(pessoas_no_dia(dia, balconistas) <= int(qtd_domingo))
 
-    # Dois domingos trabalhados obrigam folga no seguinte. A virada do mês entra.
+    # Homem: dois domingos trabalhados obrigam folga no seguinte.
+    # Mulher: não trabalha dois domingos seguidos e não é obrigada a trabalhar.
+    # Se o turno dela não existe no domingo, essa regra não entra.
+    # Lacuna segue o homem, porque não está na tabela. A virada do mês entra.
     if horarios_loja["Domingo"] is not None:
         domingos = domingos_entre(primeiro - timedelta(days=14), datas[-1])
-        for pessoa in equipe:
-            passado = antes.get(pessoa)
+        turnos_domingo = turnos_do_horario(horarios_loja["Domingo"], regras, jornada_min)
+
+        def limitar_dois_domingos(pessoa, passado):
             for indice in range(len(domingos) - 2):
                 janela = domingos[indice:indice + 3]
                 if all(dia < primeiro for dia in janela):
@@ -1167,6 +1225,38 @@ def gerar_escala_mensal(
                 if incompleto or not termos_domingo or constante > 2:
                     continue
                 model.Add(sum(termos_domingo) <= 2 - constante)
+
+        def proibir_dois_domingos_mulher(pessoa, passado):
+            for indice in range(len(domingos) - 1):
+                anterior, seguinte = domingos[indice], domingos[indice + 1]
+                if seguinte < primeiro:
+                    continue
+                if anterior < primeiro:
+                    if not passado or anterior not in passado or not _celula_trabalho(passado[anterior]):
+                        continue
+                    termos = vars_pessoa_dia(pessoa, seguinte)
+                    if termos:
+                        model.Add(sum(termos) == 0)
+                    continue
+                termos_anterior = vars_pessoa_dia(pessoa, anterior)
+                termos_seguinte = vars_pessoa_dia(pessoa, seguinte)
+                if not termos_anterior or not termos_seguinte:
+                    continue
+                model.Add(sum(termos_anterior) + sum(termos_seguinte) <= 1)
+
+        for indice, pessoa in enumerate(equipe):
+            passado = antes.get(pessoa)
+            bruto = None
+            if generos is not None and indice < qtd_balconistas and indice < len(generos):
+                bruto = generos[indice]
+            codigo = TURNO_VARIAVEL
+            if turnos_pessoas is not None and indice < qtd_balconistas and indice < len(turnos_pessoas):
+                codigo = codigo_turno_pessoa(turnos_pessoas[indice])
+            mulher = indice < qtd_balconistas and codigo_genero(bruto) == GENERO_FEMININO
+            if mulher and turno_existe_no_domingo(codigo, turnos_domingo):
+                proibir_dois_domingos_mulher(pessoa, passado)
+            elif not mulher:
+                limitar_dois_domingos(pessoa, passado)
 
     picos = []
     empates = []
@@ -1433,6 +1523,8 @@ def gerar_escala_mensal(
     # Semanal: de segunda a sexta o turno se repete dentro da semana, quando der.
     # Mensal: o turno que a pessoa fizer vale todos os dias do mês.
     # A tabela escolhe o turno de cada pessoa. Variável fica fora dessa trava.
+    # Variável abertura só entra nos três primeiros turnos do dia.
+    # Variável fechamento só entra nos dois últimos.
     escalas_usadas = []
     codigos_mes = []
     for dia in datas:
@@ -1463,12 +1555,23 @@ def gerar_escala_mensal(
                 if turno != codigo:
                     model.Add(x[(balconista, dia, turno)] == 0)
 
+    def limitar_faixa(balconista, codigo):
+        for dia in datas:
+            turnos = turnos_por_data[dia]
+            permitidos = set(turnos_da_faixa(turnos, codigo))
+            for turno in turnos:
+                if turno not in permitidos:
+                    model.Add(x[(balconista, dia, turno)] == 0)
+
     if turnos_pessoas is not None:
         validos = set(codigos_mes)
         for indice, balconista in enumerate(balconistas):
             bruto = turnos_pessoas[indice] if indice < len(turnos_pessoas) else TURNO_VARIAVEL
             codigo = codigo_turno_pessoa(bruto, validos)
             if codigo == TURNO_VARIAVEL:
+                continue
+            if codigo in (TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_FECHAMENTO):
+                limitar_faixa(balconista, codigo)
                 continue
             travar_turno_escolhido(balconista, codigo)
         if travar == "mensal" and regras["turno_mensal"]:
@@ -1648,6 +1751,7 @@ def gerar_escala_mensal(
                 continuidade,
                 pool_de_lacunas(),
                 turnos_pessoas,
+                generos,
             )
         complemento = ""
         if antes:
@@ -1713,6 +1817,7 @@ def diagnosticar_escala(
     auditar_fechamento=True,
     continuidade=None,
     turnos_pessoas=None,
+    generos=None,
 ):
     regras = normalizar_regras(regras)
     jornada_min = _minutos_jornada(jornada_min)
@@ -1938,29 +2043,60 @@ def diagnosticar_escala(
 
     if horarios_loja["Domingo"] is not None:
         domingos = domingos_entre(primeiro - timedelta(days=14), datas[-1])
-        for nome, linha in grade_ok:
-            passado = antes.get(_nome_chave(nome))
+
+        def marca_domingo(dia, linha, passado):
+            if dia < primeiro:
+                if not passado or dia not in passado:
+                    return None
+                return _celula_trabalho(passado[dia])
+            return linha[dia] not in ("", "F")
+
+        def erros_dois_domingos(nome, linha, passado):
             for indice in range(len(domingos) - 2):
                 janela = domingos[indice:indice + 3]
                 if all(dia < primeiro for dia in janela):
                     continue
-                marcas = []
-                incompleto = False
-                for dia in janela:
-                    if dia < primeiro:
-                        if not passado or dia not in passado:
-                            incompleto = True
-                            break
-                        marcas.append(_celula_trabalho(passado[dia]))
-                    else:
-                        marcas.append(linha[dia] not in ("", "F"))
-                if incompleto or sum(marcas) <= 2:
+                marcas = [marca_domingo(dia, linha, passado) for dia in janela]
+                if any(marca is None for marca in marcas) or sum(marcas) <= 2:
                     continue
                 datas_txt = ", ".join(_data_curta(dia) for dia in janela)
                 erros.append(
                     f"{nome}: trabalhou três domingos seguidos ({datas_txt}). "
                     "Depois de dois domingos, o seguinte é folga."
                 )
+
+        def erros_dois_domingos_mulher(nome, linha, passado):
+            for indice in range(len(domingos) - 1):
+                anterior, seguinte = domingos[indice], domingos[indice + 1]
+                if seguinte < primeiro:
+                    continue
+                marca_anterior = marca_domingo(anterior, linha, passado)
+                marca_seguinte = marca_domingo(seguinte, linha, passado)
+                if marca_anterior and marca_seguinte:
+                    erros.append(
+                        f"{nome}: trabalhou os domingos {_data_curta(anterior)} e {_data_curta(seguinte)}. "
+                        "Mulher não trabalha dois domingos seguidos."
+                    )
+
+        turnos_domingo = turnos_do_horario(horarios_loja["Domingo"], regras, jornada_min)
+        indice_pessoa = 0
+        for nome, linha in grade_ok:
+            passado = antes.get(_nome_chave(nome))
+            if _eh_lacuna(nome):
+                erros_dois_domingos(nome, linha, passado)
+                continue
+            bruto = None
+            if generos is not None and indice_pessoa < len(generos):
+                bruto = generos[indice_pessoa]
+            codigo = TURNO_VARIAVEL
+            if turnos_pessoas is not None and indice_pessoa < len(turnos_pessoas):
+                codigo = codigo_turno_pessoa(turnos_pessoas[indice_pessoa])
+            indice_pessoa += 1
+            if codigo_genero(bruto) == GENERO_FEMININO:
+                if turno_existe_no_domingo(codigo, turnos_domingo):
+                    erros_dois_domingos_mulher(nome, linha, passado)
+            else:
+                erros_dois_domingos(nome, linha, passado)
 
     if regras["dia_pico"] and dia_pico in DIAS_SEMANA:
         indice_pico = DIAS_SEMANA.index(dia_pico)
@@ -2075,6 +2211,22 @@ def diagnosticar_escala(
             indice_pessoa += 1
             codigo = codigo_turno_pessoa(bruto, validos)
             if codigo == TURNO_VARIAVEL:
+                continue
+            if codigo in (TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_FECHAMENTO):
+                fora = []
+                for dia in datas:
+                    valor = linha[dia]
+                    if valor in ("", "F"):
+                        continue
+                    if valor not in turnos_da_faixa(detalhes[dia]["turnos"], codigo):
+                        fora.append(f"{valor} em {_data_curta(dia)}")
+                if fora:
+                    faixa = (
+                        "nos três primeiros turnos do dia"
+                        if codigo == TURNO_VARIAVEL_ABERTURA
+                        else "nos dois últimos turnos do dia"
+                    )
+                    erros.append(f"{nome} usa {', '.join(fora)}. {codigo} só entra {faixa}.")
                 continue
             usados = sorted({valor for valor in linha.values() if valor not in ("", "F")})
             if any(valor != codigo for valor in usados):
