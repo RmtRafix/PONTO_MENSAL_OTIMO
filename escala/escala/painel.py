@@ -229,27 +229,9 @@ def painel_loja(mensal=False, equipe=True, mostrar_regras=None):
             )
             travar = OPCOES_TRAVA[rotulo_trava]
         if mostrar_regras:
+            # Fora da tela. O padrão de cada regra continua o mesmo.
             lista = REGRAS if equipe else [regra for regra in REGRAS if regra["id"] in REGRAS_GERAIS]
-            st.sidebar.caption("Regras gerais. Desligue e gere de novo. Validar usa o que estiver marcado.")
-            grupo_atual = None
-            for regra in lista:
-                if regra["grupo"] != grupo_atual:
-                    grupo_atual = regra["grupo"]
-                    st.sidebar.markdown(f"**{grupo_atual}**")
-                st.sidebar.checkbox(
-                    regra["rotulo"],
-                    value=padrao_da_regra(regra),
-                    key=f"regra_{regra['id']}",
-                    help=regra["ajuda"],
-                    disabled=regra["fixa"],
-                    persist_state="session",
-                )
-            regras = {
-                regra["id"]: bool(
-                    st.session_state.get(f"regra_{regra['id']}", padrao_da_regra(regra))
-                )
-                for regra in lista
-            }
+            regras = {regra["id"]: padrao_da_regra(regra) for regra in lista}
         feriados = feriados_no_mes(ano, mes)
         if feriados:
             st.sidebar.caption("Feriados neste mês")

@@ -14,8 +14,9 @@ FORMATO_HORA = "%H:%M"
 
 def minutos_da_jornada(horas_trabalho):
     # O intervalo de 1 h entra na presença e só existe nos 5 dias trabalhados.
-    # 44 h de trabalho viram 8h48 + 1 h = 9h48 por turno, 49 h de presença na semana.
-    # 40 h viram 8 h + 1 h = 9 h por turno, 45 h de presença. Não são 51 h nem 47 h.
+    # 42 h de trabalho viram 8h24 + 1 h = 9h24 por turno, 47 h de presença na semana.
+    # 40 h viram 8 h + 1 h = 9 h por turno, 45 h de presença.
+    # Não são 49 h nem 47 h no farmacêutico: isso somaria intervalo também nos dois dias de folga.
     return (int(horas_trabalho) * 60) // 5 + INTERVALO_MIN
 
 
@@ -26,7 +27,7 @@ def texto_presenca(minutos):
     return f"{horas}h"
 
 
-JORNADA_MIN = minutos_da_jornada(44)
+JORNADA_MIN = minutos_da_jornada(42)
 JORNADA = timedelta(minutes=JORNADA_MIN)
 DESCANSO_MINIMO = 11 * 60
 # Folga entre a abertura e o último início. Abaixo disso o expediente cabe num turno.
@@ -194,7 +195,7 @@ CARGOS = (
         "id": "balconista",
         "rotulo": "Balconistas",
         "pessoa": "Balconista",
-        "horas_trabalho": 44,
+        "horas_trabalho": 42,
         "abertura": True,
         "fechamento": True,
         "simultaneos": True,
@@ -202,6 +203,7 @@ CARGOS = (
         "pref_inicio": True,
         "pico": True,
         "fim_de_semana": True,
+        "turno_pessoa": True,
         "padrao_qtd": 5,
         "padrao_abertura": 1,
         "padrao_fechamento": 1,
@@ -211,7 +213,7 @@ CARGOS = (
         "id": "fiscal",
         "rotulo": "Fiscais de loja",
         "pessoa": "Fiscal",
-        "horas_trabalho": 44,
+        "horas_trabalho": 42,
         "abertura": True,
         "fechamento": True,
         "simultaneos": True,
@@ -229,7 +231,7 @@ CARGOS = (
         "id": "lider",
         "rotulo": "Líder de loja",
         "pessoa": "Líder",
-        "horas_trabalho": 44,
+        "horas_trabalho": 42,
         "abertura": True,
         "fechamento": True,
         "simultaneos": True,
@@ -237,6 +239,7 @@ CARGOS = (
         "pref_inicio": False,
         "pico": False,
         "fim_de_semana": False,
+        "turno_pessoa": True,
         "padrao_qtd": 3,
         "padrao_abertura": 1,
         "padrao_fechamento": 1,
@@ -254,6 +257,7 @@ CARGOS = (
         "pref_inicio": True,
         "pico": False,
         "fim_de_semana": False,
+        "turno_pessoa": True,
         "padrao_qtd": 2,
         "padrao_abertura": 0,
         "padrao_fechamento": 0,
@@ -263,7 +267,7 @@ CARGOS = (
         "id": "operador",
         "rotulo": "Operadores de loja",
         "pessoa": "Operador",
-        "horas_trabalho": 44,
+        "horas_trabalho": 42,
         "abertura": True,
         "fechamento": True,
         "simultaneos": True,
@@ -271,6 +275,7 @@ CARGOS = (
         "pref_inicio": True,
         "pico": False,
         "fim_de_semana": False,
+        "turno_pessoa": True,
         "padrao_qtd": 3,
         "padrao_abertura": 1,
         "padrao_fechamento": 1,
@@ -1427,7 +1432,7 @@ def gerar_escala_mensal(
 
     # Semanal: de segunda a sexta o turno se repete dentro da semana, quando der.
     # Mensal: o turno que a pessoa fizer vale todos os dias do mês.
-    # Fiscal: a tabela escolhe o turno. Variável fica fora dessa trava.
+    # A tabela escolhe o turno de cada pessoa. Variável fica fora dessa trava.
     escalas_usadas = []
     codigos_mes = []
     for dia in datas:

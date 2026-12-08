@@ -2,15 +2,15 @@
 
 Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz hoje, onde cada regra mora e o que ainda não existe. Ao terminar uma mudança, atualize este arquivo no mesmo trabalho.
 
-Atualizado em 04/12/2026.
+Atualizado em 08/12/2026.
 
 ## O que é
 
 Gerador de escala das filiais da DrogaClara, jornada 5x2. A pessoa trabalha 5 dias e folga 2. O intervalo de 1 hora fica dentro do turno e o solver não posiciona o intervalo: a janela inteira é o turno.
 
-A presença do turno depende do cargo. Balconista, fiscal, líder e operador têm 44 horas de trabalho na semana. Farmacêutico tem 40. O intervalo não entra nessas horas e só existe nos 5 dias trabalhados, então a presença somada de cinco turnos longos é 49 horas (44 + 5) ou 45 horas (40 + 5). Não é 51 nem 47: isso somaria intervalo também nos dois dias de folga. Cada turno longo de 44 horas é 9h48 (8h48 de trabalho + 1 h). O de 40 horas é 9h. Se a loja abre menos que essa presença, o turno vai da abertura ao fechamento e a semana fica abaixo das 49 h ou 45 h.
+A presença do turno depende do cargo. Balconista, fiscal, líder e operador têm 42 horas de trabalho na semana. Farmacêutico tem 40. O intervalo não entra nessas horas e só existe nos 5 dias trabalhados, então a presença somada de cinco turnos longos é 47 horas (42 + 5) ou 45 horas (40 + 5). Não é 49 nem 47 no farmacêutico: isso somaria intervalo também nos dois dias de folga. Cada turno longo de 42 horas é 9h24 (8h24 de trabalho + 1 h). O de 40 horas é 9h. Se a loja abre menos que essa presença, o turno vai da abertura ao fechamento e a semana fica abaixo das 47 h ou 45 h.
 
-A navegação tem três abas: Escala mensal, Referência de vendas e Histórico. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal. A semanal segue só o balconista, já com a presença de 9h48.
+A navegação tem três abas: Escala mensal, Referência de vendas e Histórico. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal. A semanal segue só o balconista, já com a presença de 9h24.
 
 O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a lista começa em Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1 ou Operador 1, e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula, ETL nem feriado.
 
@@ -80,7 +80,7 @@ O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). Faltam os ids 9, 10 e 20
 
 ## Turnos
 
-`calcular_horarios_turnos` monta as janelas do expediente. A referência de vendas e o pico usam a presença do balconista, 9h48. A quantidade de turnos depende da folga entre a abertura e o último horário em que ainda dá para cumprir a jornada:
+`calcular_horarios_turnos` monta as janelas do expediente. A referência de vendas e o pico usam a presença do balconista, 9h24. A quantidade de turnos depende da folga entre a abertura e o último horário em que ainda dá para cumprir a jornada:
 
 | Folga até o último início | Turnos |
 |---|---|
@@ -92,7 +92,7 @@ O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). Faltam os ids 9, 10 e 20
 
 T1 começa na abertura. O último turno termina no fechamento. Os do meio começam de 40 em 40 minutos, ainda de manhã. Se essa folga não comporta o passo de 40 minutos, o passo encolhe para caber. Ninguém começa antes de abrir nem fica depois de fechar.
 
-Na ADK, com a presença de 9h48, segunda a sexta (06:00–21:00) tem 7 turnos: T1 06:00–15:48, T2 06:40–16:28, T3 07:20–17:08, T4 08:00–17:48, T5 08:40–18:28, T6 09:20–19:08 e T7 11:12–21:00. Sábado tem 5. Domingo 08:00–16:20 cabe em um turno só, da abertura ao fechamento. O farmacêutico, com presença de 9h, também tem 7 turnos na segunda a sexta; o T1 vai de 06:00 às 15:00 e o último continua terminando às 21:00.
+Na ADK, com a presença de 9h24, segunda a sexta (06:00–21:00) tem 7 turnos: T1 06:00–15:24, T2 06:40–16:04, T3 07:20–16:44, T4 08:00–17:24, T5 08:40–18:04, T6 09:20–18:44 e T7 11:36–21:00. Sábado tem 5. Domingo 08:00–16:20 cabe em um turno só, da abertura ao fechamento. O farmacêutico, com presença de 9h, também tem 7 turnos na segunda a sexta; o T1 vai de 06:00 às 15:00 e o último continua terminando às 21:00.
 
 De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é o número de pessoas no T1. O fechamento é o número no último turno do dia. Os do meio não têm piso. No dia que só tem T1, vale a abertura. O simultâneo é o número de pessoas ao mesmo tempo no meio do expediente, de segunda a sábado. Domingo tem o próprio simultâneo, sem passar do de segunda a sábado. A grade cobre esse número. Se a equipe não chega nele sem quebrar a 5x2, entram linhas Lacuna até fechar. A preferência de início empurra quem sobra para os turnos da manhã e segura o fechamento no número pedido.
 
@@ -159,8 +159,8 @@ Só no mês:
 5. Duas folgas seguidas, preferência. O solver reduz a quantidade desses pares ao mínimo que as regras duras permitem. Não zera se a cobertura impedir. Sábado com domingo entra nessa conta.
 6. Fim de semana, preferência. Evita a mesma pessoa de folga em dois fins de semana seguidos e tenta revezar. Não trava a escala. Loja fechada no domingo: domingo é folga de todo mundo e a troca fica no sábado. Loja aberta: folga de fim de semana significa sábado e domingo sem trabalho.
 7. 5º dia útil do mês, preferência. Conta só segunda a sexta e pula feriado. O solver reduz a folga nesse dia ao mínimo que as regras duras permitem. Pode zerar se couber. Não é restrição dura.
-8. Mesmo turno de segunda a sexta, preferência, quando o travamento está em semanal. Dentro de cada semana, a pessoa repete o mesmo turno nos dias úteis em que trabalha. Folga no meio não conta como troca. Sábado e domingo ficam de fora. Se a cobertura, as 11 horas ou a fila da manhã impedirem, a troca continua possível. Não há escolha de turno por pessoa na tabela.
-9. Turno travado no mês, duro, quando o travamento está em mensal. A pessoa usa um turno só em todos os dias que trabalha, inclusive sábado e domingo. O solver escolhe qual turno. Dia curto só tem T1: quem ficou em outro turno folga nesse dia. A preferência semanal não entra nesse modo, porque o mês já segura o turno. No fiscal a tabela da equipe substitui essa escolha do solver: cada pessoa marca um turno ou Variável. Turno marcado é duro e vale o mês inteiro; no dia em que esse turno não existe, a pessoa folga. Variável pode mudar de turno para fechar a cobertura. Lacuna do fiscal continua com um turno só, escolhido pelo solver, porque não está na tabela. Os outros cargos seguem o solver.
+8. Mesmo turno de segunda a sexta, preferência, quando o travamento está em semanal. Dentro de cada semana, a pessoa repete o mesmo turno nos dias úteis em que trabalha. Folga no meio não conta como troca. Sábado e domingo ficam de fora. Se a cobertura, as 11 horas ou a fila da manhã impedirem, a troca continua possível. A tela não entra nesse modo: a tabela da equipe escolhe o turno de cada pessoa.
+9. Turno travado no mês, duro, quando o travamento está em mensal. A pessoa usa um turno só em todos os dias que trabalha, inclusive sábado e domingo. O solver escolhe qual turno. Dia curto só tem T1: quem ficou em outro turno folga nesse dia. A preferência semanal não entra nesse modo, porque o mês já segura o turno. Em todo cargo a tabela da equipe substitui essa escolha do solver: cada pessoa marca um turno ou Variável. Turno marcado é duro e vale o mês inteiro; no dia em que esse turno não existe, a pessoa folga. Variável pode mudar de turno para fechar a cobertura. Lacuna continua com um turno só, escolhido pelo solver, porque não está na tabela.
 10. Feriado, duro na abertura e no fechamento. A base está em `feriados.py`: nacionais e, em Belo Horizonte, Corpus Christi, 15 de agosto e 8 de dezembro. Carnaval, cinzas e vésperas não entram. O feriado fica aberto no horário do dia da semana e usa a abertura e o fechamento de domingo; se a loja não abre domingo, usa os de segunda a sábado. A semana não ganha uma terceira folga. O dia de pico que cai no feriado não puxa gente além dessa cobertura. A flag começa desmarcada.
 
 Pesos do `Minimize` mensal, para não inverter a prioridade sem querer:
@@ -223,29 +223,29 @@ O que cada cargo pede além disso:
 
 | Cargo | Equipe, abertura, fechamento e simultâneos | Domingo próprio | Travamento | Turnos do início | Horas |
 |---|---|---|---|---|---|
-| Balconistas | sim | sim, e um teto de disponíveis no domingo | mensal, select travado | sim | 44 h, presença 9h48 |
-| Fiscais de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 44 h, presença 9h48 |
-| Líder de loja | sim | usa os mesmos números do resto da semana | mensal, select travado | não | 44 h, presença 9h48 |
-| Farmacêuticos | só equipe e simultâneos | usa o mesmo simultâneo | mensal, select travado | sim | 40 h, presença 9h |
-| Operadores de loja | sim | usa os mesmos números do resto da semana | mensal, select travado | sim | 44 h, presença 9h48 |
+| Balconistas | sim | sim, e um teto de disponíveis no domingo | mensal, select travado; turno por pessoa na tabela | sim | 42 h, presença 9h24 |
+| Fiscais de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
+| Líder de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
+| Farmacêuticos | só equipe e simultâneos | usa o mesmo simultâneo | mensal, select travado; turno por pessoa na tabela | sim | 40 h, presença 9h |
+| Operadores de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | sim | 42 h, presença 9h24 |
 
 Domingo próprio dos balconistas: abertura, fechamento e simultâneos não passam dos de segunda a sábado. Disponíveis aos domingos é um teto: no máximo esse tanto trabalha em cada domingo. O padrão é a equipe inteira, então o teto só aperta quando o número baixa. Feriado continua com a cobertura de domingo que o cargo já usa. Cargo sem domingo próprio repete no domingo aberto os números da semana.
 
-No fiscal, a tabela da equipe tem o nome e o turno. As opções são Variável e os turnos da filial; o horário ao lado do código é o de segunda a sexta. O padrão é Variável. Quem marca um turno fica nele o mês inteiro. Quem fica em Variável pode trocar de turno para completar abertura, fechamento e o meio. A flag Turno travado no mês não aparece nesse cargo: a tabela é a regra. Ela continua nos outros cargos.
+Em todo cargo, a tabela da equipe tem o nome e o turno. As opções são Variável e os turnos da filial; o horário ao lado do código é o de segunda a sexta, na presença daquele cargo. O padrão é Variável. Quem marca um turno fica nele o mês inteiro. Quem fica em Variável pode trocar de turno para completar abertura, fechamento e o meio. A flag Turno travado no mês não aparece: a tabela é a regra. O farmacêutico usa a presença de 9h nessa lista. Os outros cargos usam 9h24.
 
 Balconistas continuam com dia de pico, encolher o pico e revezar fim de semana. Os outros cargos não usam essas três. Elas não foram pedidas para sair dos balconistas.
 
 ## Flags e grade editável
 
-A barra lateral da escala mensal lista as regras gerais. Feriado com folga extra começa desmarcada, em qualquer cargo e filial. As outras regras gerais começam ligadas. As regras do cargo ficam na aba. Dia de pico mais cheio começa desmarcada. As outras do cargo começam ligadas. Desligar ou ligar uma flag muda a próxima geração e a validação. A abertura, o fechamento, o simultâneo e os disponíveis não são flag: são os números da aba. A célula da grade continua com um turno só: essa trava não desliga, porque a coluna só guarda um valor.
+A barra lateral da escala mensal não mostra as regras gerais. Elas continuam no solver, no padrão: feriado com folga extra desmarcado, em qualquer cargo e filial, e as outras regras gerais ligadas. As regras do cargo também não aparecem na aba. O estado delas permanece: dia de pico mais cheio desmarcado, e as outras do cargo ligadas. Se a sessão já guardou outra marcação, essa marcação continua. A abertura, o fechamento, o simultâneo e os disponíveis não são flag: são os números da aba. A célula da grade continua com um turno só: essa trava não desliga, porque a coluna só guarda um valor.
 
 A grade gerada é um editor. Cada dia oferece os turnos daquele expediente e F. Dia de loja fechada fica em F. O nome gravado é o da tabela de cima.
 
-O botão Validar confere a grade que está na tela com as flags marcadas agora. Regra dura quebrada aparece em erro. Dia abaixo do simultâneo também aparece em erro. Preferência fora do combinado aparece em aviso. Salvar grava mesmo assim. Gerar, Validar, Salvar e Exportar ficam na mesma barra.
+O botão Validar confere a grade que está na tela com as regras que continuam valendo, no estado em que estão. Regra dura quebrada aparece em erro. Dia abaixo do simultâneo também aparece em erro. Preferência fora do combinado aparece em aviso. Salvar grava mesmo assim. Gerar, Validar, Salvar e Exportar ficam na mesma barra.
 
 ## Tela do mês
 
-Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe só tem o nome. No fiscal, a mesma tabela também escolhe o turno. A sidebar lista as regras gerais, os feriados do mês, a filial e o pico. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba e está travado em escala mensal: o select mostra a opção semanal, mas não deixa escolher. A regra semanal continua no solver. Mensal prende o turno o mês inteiro. No fiscal, fica preso quem tem turno marcado na tabela; Variável não prende.
+Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe tem o nome e o turno. A sidebar lista a filial, o pico e os feriados do mês. As regras gerais não aparecem. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba e está travado em escala mensal: o select mostra a opção semanal, mas não deixa escolher. A regra semanal continua no solver. Mensal prende o turno o mês inteiro para quem tem turno marcado na tabela. Variável não prende.
 
 No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. Acima da grade, uma legenda em três colunas mostra o horário de cada turno: segunda a sexta, sábado e domingo. O mesmo horário continua na ajuda da coluna. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”.
 
@@ -255,9 +255,11 @@ T1 é o azul mais claro. Quanto maior o número, mais escuro o turno, até o azu
 
 - Não instalar stack nova.
 - Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. O teto de cinco dias de trabalho seguidos também é duro, e não depende da semana de segunda a domingo. O teto de dois domingos seguidos também é duro e não desliga. Abertura e fechamento continuam pisos duros nos cargos que têm esses números. Não recolocar a 5x2 de exatamente 5 turnos em qualquer 7 dias corridos: isso impede o revezamento de domingo. Sábado com domingo entra na conta de reduzir duas folgas seguidas. A flag de feriado começa desmarcada e não cria uma terceira folga na semana. Dia de pico mais cheio também começa desmarcado. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. A tela deixa esse parâmetro travado em mensal: não reabilitar a escolha semanal sem o usuário pedir. A opção e a regra semanal continuam no código. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico ou operador. Não voltar a tratar a escala inviável como erro de tela: a grade sai com lacuna. O simultâneo pedido também se completa com lacuna, em vez de a grade ficar abaixo desse número.
-- Não somar 51 h nem 47 h de presença. O intervalo é uma hora em cada dia trabalhado, não nos sete dias da semana. 44 h de trabalho fecham em 49 h de presença; 40 h fecham em 45 h. Não obrigar a soma quando o dia é mais curto que o turno: ninguém fica depois do fechamento.
-- Não estender a escolha de turno por pessoa para balconista, líder, farmacêutico ou operador. Ela existe só no fiscal: turno marcado fica o mês inteiro, Variável pode mudar. Não tirar essa coluna do fiscal sem o usuário pedir.
+- Não somar o intervalo nos dois dias de folga. 42 h de trabalho fecham em 47 h de presença; 40 h fecham em 45 h. Não usar 49 h para quem trabalha 42 h, nem 47 h para o farmacêutico. Não obrigar a soma quando o dia é mais curto que o turno: ninguém fica depois do fechamento.
+- Não tirar a escolha de turno por pessoa da tabela. Ela vale para todo cargo: turno marcado fica o mês inteiro, Variável pode mudar. Não transformar Variável em turno único nem soltar quem marcou um turno.
 - Não exigir os turnos do meio em todo dia. Eles não cobrem a abertura nem o fechamento, e no dia curto ficam desligados de propósito.
 - Não tratar carnaval, quarta de cinzas nem véspera de Natal ou Ano Novo como feriado. Não dar uma folga extra por feriado: o mês dá uma, para quem trabalhou pelo menos um. Não modelar o intervalo dentro do turno. O nome na grade é só rótulo: o solver continua em `Balconista_1` ….
 - Não apontar a abertura nem o fechamento de domingo acima dos de segunda a sábado. A tela e o `validar_parametros` bloqueiam.
 - Não soltar o dia de pico nem o turno de pico. Os dois vêm do datalake e a tela deixa travado.
+- Não voltar a mostrar na barra lateral as regras gerais. Elas seguem no padrão: feriado com folga extra desmarcado e as outras ligadas. Não mudar esse padrão ao esconder a lista.
+- Não voltar a mostrar as regras do cargo na aba. Dia de pico mais cheio segue desmarcado e as outras do cargo seguem ligadas, salvo marcação que a sessão já tenha guardado. Não inverter esse estado ao esconder a lista.

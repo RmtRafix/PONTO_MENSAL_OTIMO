@@ -442,7 +442,7 @@ def _controles(cargo, abre_domingo):
             disabled=True,
             persist_state="session",
             help=(
-                "Para o fiscal, o turno de cada pessoa fica na tabela. "
+                "O turno de cada pessoa fica na tabela. "
                 "Quem tem um turno fica nele o mês inteiro. Variável pode mudar de turno. "
                 "A opção semanal continua no código."
                 if cargo.get("turno_pessoa")
@@ -453,18 +453,12 @@ def _controles(cargo, abre_domingo):
         )
     coluna_horas.caption(resumo_horas(cargo))
     extras = {}
-    if regras_extras(cargo):
-        st.caption("Regras deste cargo. Desligue e gere de novo.")
-        for regra in regras_extras(cargo):
-            if cargo.get("turno_pessoa") and regra["id"] == "turno_mensal":
-                continue
-            extras[regra["id"]] = st.checkbox(
-                regra["rotulo"],
-                value=padrao_da_regra(regra),
-                key=f"regra_{cid}_{regra['id']}",
-                help=regra["ajuda"],
-                persist_state="session",
-            )
+    for regra in regras_extras(cargo):
+        if cargo.get("turno_pessoa") and regra["id"] == "turno_mensal":
+            continue
+        # Fora da tela. Vale o que a sessão já guardou, ou o padrão da regra.
+        chave = f"regra_{cid}_{regra['id']}"
+        extras[regra["id"]] = bool(st.session_state.get(chave, padrao_da_regra(regra)))
     return {
         "qtd": qtd,
         "abertura": abertura,
@@ -489,8 +483,8 @@ loja = painel_loja(mensal=True, equipe=False)
 abre_domingo = decodificar_classificacao(loja["classificacao"])["Domingo"] is not None
 
 st.caption(
-    "Cada aba é um cargo. As regras gerais ficam na barra lateral e valem para todos. "
-    "Os números, o travamento e as regras do cargo ficam aqui. Gerar monta só a aba aberta."
+    "Cada aba é um cargo. Os números e o travamento ficam aqui. "
+    "As regras do cargo e as gerais continuam valendo. Gerar monta só a aba aberta."
 )
 
 rotulos = {cargo["id"]: cargo["rotulo"] for cargo in CARGOS}
@@ -534,7 +528,7 @@ opcoes_turno = None
 if cargo.get("turno_pessoa"):
     opcoes_turno = opcoes_turno_pessoa(loja["classificacao"], foto_atual["jornada_min"])
     st.caption(
-        "Escolha o turno de cada fiscal. Quem tem um turno fica nele o mês inteiro, "
+        f"Escolha o turno de cada {cargo['pessoa'].lower()}. Quem tem um turno fica nele o mês inteiro, "
         "inclusive sábado e domingo. No dia em que esse turno não existe, a pessoa folga. "
         "Variável pode mudar de turno para fechar a cobertura."
     )
