@@ -34,9 +34,25 @@ python -m streamlit run escala/teste.streamlit.py
 - O processo do Streamlit guarda `modelo.py` importado. Depois de mudar o solver, mate o processo da porta e suba de novo. Só salvar o arquivo não basta.
 - Skill de Streamlit, sob demanda: `escala/escala/.agents/skills/developing-with-streamlit`.
 
+Na VPS Ubuntu, a pasta copiada é `escala/`. O PM2 lê `escala/ecosystem.config.js` e sobe dois Streamlit, `escala-8510` e `escala-8511`, os dois só em `127.0.0.1`. O Python é o do Poetry, em `escala/.venv`. Esse config não roda na máquina de teste.
+
+Dentro de `escala/` na VPS, uma vez:
+
+```text
+poetry env use python3.13
+poetry config virtualenvs.in-project true --local
+poetry install
+pm2 start ecosystem.config.js
+pm2 save
+```
+
+O `--local` grava `poetry.toml` só nessa cópia. O `.env` fica nessa pasta. Na VPS, `SERVIDOR_VPS=127.0.0.1`, porque o MySQL está na mesma máquina e o app liga direto na porta 3306. Se o `poetry install` parar no `pyodbc`, instale `unixodbc-dev` e rode de novo. O `pyodbc` só serve ao `BASE_HORA.py`.
+
+O Nginx está em `escala/deploy/escala.nginx.conf` e cola em `/etc/nginx/sites-available/escala`. O cookie `escala_instancia` gruda a pessoa no processo em que a sessão do Streamlit ficou. Quem entra sem cookie cai em 8510 ou 8511. O `server_name` do arquivo ainda é `TROCAR_PELO_DOMINIO`.
+
 ## Mapa dos arquivos
 
-Tudo que importa está em `escala/escala/`.
+O app está em `escala/escala/`. O PM2 e o Nginx ficam na pasta `escala/`.
 
 | Arquivo | Função |
 |---|---|
@@ -54,6 +70,8 @@ Tudo que importa está em `escala/escala/`.
 | `painel.py` | Sidebar compartilhada: logo da Droga Clara no topo, filial, mínimos, pico, feriados do mês, legendas. No mês também pede ano e mês. |
 | `feriados.py` | Feriados nacionais e de Belo Horizonte. Sem Streamlit. |
 | `modelo.py` | Tabelas de horário, cálculo dos turnos e os dois solvers CP-SAT. Sem Streamlit. |
+| `escala/ecosystem.config.js` | PM2 da VPS: `escala-8510` e `escala-8511`, em `127.0.0.1`. Não roda na máquina de teste. |
+| `escala/deploy/escala.nginx.conf` | Nginx que reparte as pessoas entre as duas portas pelo cookie `escala_instancia`. |
 
 Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy 2, OR-Tools 9 (`ortools.sat.python.cp_model`), openpyxl, pyodbc, dotenv, PyMySQL, SQLAlchemy, sshtunnel, Paramiko e bcrypt. O `pyodbc` só serve ao `BASE_HORA.py`. O `dotenv` lê o `.env` do datalake e o da escala. O `bcrypt` grava a senha do usuário. O deploy na nuvem usa `escala/escala/requirements.txt`, com as bibliotecas do MySQL e sem `pyodbc`.
 
@@ -65,7 +83,7 @@ A logo `assets/logo_completo.png` fica no topo da sidebar e na linha do corpo, a
 
 GitHub: https://github.com/RmtRafix/PONTO_MENSAL_OTIMO. Esta versão é a branch `vps`. A `main` continua o teste do solver, no Streamlit local e no SQLite. O `.env` não entra no git: tem senha do SQL Server, do MySQL e do túnel SSH.
 
-O `origin` está em HTTPS. O deploy no Streamlit Community Cloud não foi feito. A escala gravada desta versão vai para o MySQL da VPS. Os parquets do datalake continuam no repositório.
+O `origin` está em HTTPS. O deploy no Streamlit Community Cloud não foi feito. Na VPS, o app sobe pelo PM2 de `escala/ecosystem.config.js`, nas portas 8510 e 8511, e o Nginx reparte as pessoas. A escala gravada desta versão vai para o MySQL da VPS. Os parquets do datalake continuam no repositório.
 
 ## Classificação da filial
 

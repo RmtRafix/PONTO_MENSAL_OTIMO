@@ -3,6 +3,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+poetry.toml
 .agents/
 *.xlsx
 .streamlit/secrets.toml
