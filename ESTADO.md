@@ -151,7 +151,7 @@ A semanal não tem descanso de 11 horas, não reveza fim de semana e não fixa o
 
 ## Regras da escala mensal
 
-Função `gerar_escala_mensal`. Recebe ano e mês. Na semana de segunda a domingo a pessoa faz pelo menos 5 turnos, então no máximo 2 folgas. Dia de loja fechada conta como folga. Semana cortada no fim do mês, sem 7 dias dentro do mês, não entra nessa conta. Em qualquer 7 dias corridos, começando em qualquer dia, o máximo também é duas folgas. Essa conta não é de exatamente 5 turnos: exatamente 5 em toda janela travava o domingo e impedia o revezamento. A folga extra de feriado não cria uma terceira folga na semana.
+Função `gerar_escala_mensal`. Recebe ano e mês. A semana da 5x2 vai de sábado a sexta. Nela a pessoa faz exatamente 5 turnos, então exatamente 2 folgas. Dia de loja fechada conta como folga. A semana que começa no mês anterior entra quando a escala salva cobre esses dias. A semana que termina no mês seguinte fica para ele completar: até lá, os dias deste mês cabem no que ainda falta para fechar os 5. Em qualquer 7 dias corridos há pelo menos 2 folgas e no máximo 3, então ninguém trabalha mais que 5 nesse período. A terceira folga dessa janela é a emenda de sexta para sábado: a semana de sábado a sexta continua com 2, e por isso não é folga paga a mais. Exatamente 2 folgas em toda janela de 7 dias trava o domingo. A semana de segunda a domingo também trava. A folga extra de feriado não cria uma terceira folga na semana.
 
 À parte dessa conta, nenhum cargo trabalha mais de cinco dias seguidos. A folga entra no máximo no sexto dia.
 
@@ -161,7 +161,7 @@ Só no mês:
 
 1. Descanso de 11 horas, duro. Entre o fim de um turno e o início do próximo dia têm de sobrar 11 horas. Quem sai às 22:00 não entra às 06:00. Na ADK, o turno que fecha a loja seguido de T1 no dia seguinte é proibido. Os pares saem de `pares_sem_descanso`.
 2. No máximo duas folgas seguidas, duro. Vale cada balconista no mês inteiro, inclusive na virada da semana. Três folgas em dias corridos é proibido. Semana cortada entra nessa conta.
-3. No máximo duas folgas a cada 7 dias, duro, e não desliga. Vale em qualquer janela de 7 dias corridos, começando em qualquer dia, inclusive na virada do mês. Dia de loja fechada entra. A pessoa pode trabalhar mais que 5 nessa janela. Não pode ter 3 folgas.
+3. No máximo cinco trabalhos a cada 7 dias, duro, e não desliga. Vale em qualquer janela de 7 dias corridos, começando em qualquer dia, inclusive na virada do mês. Dia de loja fechada entra. Há pelo menos 2 folgas e no máximo 3. A terceira só cabe na janela que atravessa a sexta. A semana de sábado a sexta continua com exatamente 2.
 4. Domingo, duro, e não desliga. Homem: no máximo dois domingos seguidos. Se trabalha dois, o seguinte é folga. Mulher: não trabalha dois domingos seguidos. Não é obrigada a trabalhar no domingo e pode folgar vários seguidos. Se o turno dela não existe no domingo, essa regra não entra. O gênero vem da tabela da equipe. Sem marcação, conta como homem. Lacuna segue o homem, porque não está na tabela. Vale para todo cargo, com a loja aberta no domingo, inclusive na virada do mês para quem tem o mesmo nome. Domingo de loja fechada não conta como trabalho.
 5. Duas folgas seguidas, preferência. O solver reduz a quantidade desses pares ao mínimo que as regras duras permitem. Não zera se a cobertura impedir. Sábado com domingo entra nessa conta.
 6. Fim de semana, preferência. Evita a mesma pessoa de folga em dois fins de semana seguidos e tenta revezar. Não trava a escala. Loja fechada no domingo: domingo é folga de todo mundo e a troca fica no sábado. Loja aberta: folga de fim de semana significa sábado e domingo sem trabalho.
@@ -198,10 +198,10 @@ A geração continua a escala salva do mês anterior da mesma filial e do mesmo 
 
 Para quem casou o nome, o mês anterior entra assim:
 
-- Semana que atravessa a virada: os turnos já feitos no mês anterior contam nos 5 da semana completa.
+- Semana de sábado a sexta que atravessa a virada: os turnos já feitos no mês anterior contam nos 5 da semana.
 - Descanso de 11 horas entre o último dia do mês anterior e o dia 1.
 - No máximo duas folgas seguidas, atravessando a virada.
-- No máximo duas folgas a cada 7 dias, atravessando a virada.
+- No máximo cinco trabalhos a cada 7 dias, com pelo menos duas folgas e no máximo três, atravessando a virada.
 - No máximo dois domingos seguidos para o homem, e no máximo um domingo seguido para a mulher, atravessando a virada. Se o turno da mulher não existe no domingo, essa conta não entra.
 - As preferências de reduzir duas folgas seguidas, de revezar fim de semana e de repetir o turno de segunda a sexta também olham essa virada, quando estão ligadas para o cargo.
 
@@ -214,8 +214,8 @@ A escala mensal tem sete abas: Balconistas, Fiscais de loja, Líder de loja, Far
 Regras gerais, na barra lateral, para qualquer cargo:
 
 - Loja fechada sem trabalho.
-- Pelo menos cinco turnos na semana de segunda a domingo, no máximo duas folgas. Dia de loja fechada conta. Semana cortada não entra.
-- No máximo duas folgas a cada 7 dias, em qualquer dia de início. Não desliga.
+- Exatamente cinco turnos na semana de sábado a sexta, então exatamente duas folgas. Dia de loja fechada conta. A semana que termina no mês seguinte fica para ele completar.
+- No máximo cinco trabalhos a cada 7 dias, com pelo menos duas folgas e no máximo três. Não desliga.
 - Domingo: homem no máximo dois seguidos; mulher não trabalha dois seguidos e não é obrigada a trabalhar. Se o turno dela não existe no domingo, a regra não entra. Não desliga. Sem gênero marcado, conta como homem.
 - No máximo cinco dias de trabalho seguidos. Não é de segunda a sexta. A virada da semana não abre exceção.
 - Descanso de 11 horas.
@@ -263,7 +263,7 @@ Todo turno usa a cor do T1, azul claro `#E6F4FB`. A folga fica em verde destacad
 ## O que não fazer sem combinar
 
 - Não instalar stack nova.
-- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. O teto de cinco dias de trabalho seguidos também é duro, e não depende da semana de segunda a domingo. O teto de dois domingos seguidos também é duro e não desliga. Abertura e fechamento continuam pisos duros nos cargos que têm esses números. Não recolocar a 5x2 de exatamente 5 turnos em qualquer 7 dias corridos: isso impede o revezamento de domingo. Sábado com domingo entra na conta de reduzir duas folgas seguidas. A flag de feriado começa desmarcada e não cria uma terceira folga na semana. Dia de pico mais cheio também começa desmarcado. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. A tela deixa esse parâmetro travado em mensal: não reabilitar a escolha semanal sem o usuário pedir. A opção e a regra semanal continuam no código. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico, operador, faxineira ou repositor. Não voltar a tratar a escala inviável como erro de tela: a grade sai com lacuna. O simultâneo pedido também se completa com lacuna, em vez de a grade ficar abaixo desse número.
+- Não transformar a preferência de fim de semana, do 5º dia útil, do turno repetido na semana ou de zerar o par de duas folgas seguidas em restrição dura. Foram pedidas como “quando der”. O teto de duas folgas seguidas é que é duro. O teto de cinco dias de trabalho seguidos também é duro, e não depende da semana de segunda a domingo. O teto de dois domingos seguidos também é duro e não desliga. Abertura e fechamento continuam pisos duros nos cargos que têm esses números. A 5x2 é a semana de sábado a sexta, com exatamente 5 turnos. Não voltar essa semana para segunda a domingo. Não recolocar exatamente 2 folgas em qualquer 7 dias corridos: a janela corrida fica de 2 a 3, porque exatamente 2 trava o domingo. Sábado com domingo entra na conta de reduzir duas folgas seguidas. A flag de feriado começa desmarcada e não cria uma terceira folga na semana. Dia de pico mais cheio também começa desmarcado. O turno do mês inteiro só é duro quando o parâmetro está em travar escala mensal. A tela deixa esse parâmetro travado em mensal: não reabilitar a escolha semanal sem o usuário pedir. A opção e a regra semanal continuam no código. Não levar pico nem revezamento de fim de semana para fiscal, líder, farmacêutico, operador, faxineira ou repositor. Não voltar a tratar a escala inviável como erro de tela: a grade sai com lacuna. O simultâneo pedido também se completa com lacuna, em vez de a grade ficar abaixo desse número.
 - Não somar o intervalo nos dois dias de folga. 42 h de trabalho fecham em 47 h de presença; 40 h fecham em 45 h. Não usar 49 h para quem trabalha 42 h, nem 47 h para o farmacêutico. Não obrigar a soma quando o dia é mais curto que o turno: ninguém fica depois do fechamento.
 - Não tirar a escolha de turno por pessoa da tabela. Ela vale para todo cargo: turno marcado fica o mês inteiro, Variável pode mudar. Não transformar Variável em turno único nem soltar quem marcou um turno. Variável abertura e Variável fechamento são duros: a primeira só nos três primeiros turnos do dia, a segunda só nos dois últimos. Não transformar essa faixa em preferência. Não obrigar a mulher a trabalhar no domingo. O duro dela é não trabalhar dois domingos seguidos. Não aplicar isso ao homem. O homem continua no teto de dois domingos seguidos. Se o turno marcado da mulher não existe no domingo, a regra dela não entra. Lacuna continua na regra do homem.
 - Não exigir os turnos do meio em todo dia. Eles não cobrem a abertura nem o fechamento, e no dia curto ficam desligados de propósito.
