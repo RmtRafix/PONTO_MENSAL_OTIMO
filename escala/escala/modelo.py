@@ -30,9 +30,8 @@ def texto_presenca(minutos):
 JORNADA_MIN = minutos_da_jornada(42)
 JORNADA = timedelta(minutes=JORNADA_MIN)
 DESCANSO_MINIMO = 11 * 60
-# Folga entre a abertura e o último início. Abaixo disso o expediente cabe num turno.
-LIMIARES_TURNOS = ((180, 5), (270, 6), (360, 7))
-TURNOS_MAX = 8
+# Da abertura até o turno que fecha a loja, o início seguinte fica uma hora depois.
+PASSO_TURNO = 60
 
 PESO_PICO = 1000
 PESO_EMPATE = 10
@@ -47,7 +46,6 @@ PESO_INICIO = 1
 PESO_ESPALHAR = 25
 PESO_FECHAMENTO = 40
 PESO_SIMULTANEO = 80
-PASSO_MANHA = 40
 TURNO_VARIAVEL = "Variável"
 TURNO_VARIAVEL_ABERTURA = "Variável abertura"
 TURNO_VARIAVEL_FECHAMENTO = "Variável fechamento"
@@ -326,24 +324,24 @@ CARGOS = (
 )
 
 TABELA_SEG_SEX = {
-    'A': ('06:00', '21:00'), 'B': ('06:00', '22:00'), 'C': ('06:00', '23:00'),
-    'D': ('06:30', '21:00'), 'E': ('06:30', '22:00'), 'F': ('06:40', '20:00'),
-    'G': ('07:00', '20:00'), 'H': ('07:00', '21:00'), 'I': ('07:00', '22:00'),
-    'J': ('07:00', '23:00')
+    'A': ('05:50', '21:10'), 'B': ('05:50', '22:10'), 'C': ('05:50', '23:10'),
+    'D': ('06:20', '21:10'), 'E': ('06:20', '22:10'), 'F': ('06:30', '20:10'),
+    'G': ('06:50', '20:10'), 'H': ('06:50', '21:10'), 'I': ('06:50', '22:10'),
+    'J': ('06:50', '23:10')
 }
 
 TABELA_SABADO = {
-    'A': ('06:00', '22:00'), 'B': ('06:00', '23:00'), 'C': ('06:40', '19:00'),
-    'D': ('07:00', '19:00'), 'E': ('07:00', '20:00'), 'F': ('07:00', '21:00'),
-    'G': ('07:00', '22:00'), 'H': ('07:00', '23:00')
+    'A': ('05:50', '22:10'), 'B': ('05:50', '23:10'), 'C': ('06:30', '19:10'),
+    'D': ('06:50', '19:10'), 'E': ('06:50', '20:10'), 'F': ('06:50', '21:10'),
+    'G': ('06:50', '22:10'), 'H': ('06:50', '23:10')
 }
 
 TABELA_DOMINGO = {
     'A': None,
-    'B': ('06:00', '22:00'), 'C': ('06:00', '23:00'), 'D': ('07:00', '19:00'),
-    'E': ('07:00', '20:00'), 'F': ('07:00', '22:00'), 'G': ('07:00', '23:00'),
-    'H': ('08:00', '14:00'), 'I': ('08:00', '14:10'), 'J': ('08:00', '16:00'),
-    'K': ('08:00', '16:20'), 'L': ('08:00', '20:00')
+    'B': ('05:50', '22:10'), 'C': ('05:50', '23:10'), 'D': ('06:50', '19:10'),
+    'E': ('06:50', '20:10'), 'F': ('06:50', '22:10'), 'G': ('06:50', '23:10'),
+    'H': ('07:50', '14:10'), 'I': ('07:50', '14:20'), 'J': ('07:50', '16:10'),
+    'K': ('07:50', '16:30'), 'L': ('07:50', '20:10')
 }
 
 
@@ -429,56 +427,40 @@ def _minutos_jornada(jornada_min):
     return int(jornada_min)
 
 
-def quantidade_turnos(horario_abertura, horario_fechamento, jornada_min=None):
+def _span_turnos(horario_abertura, horario_fechamento, jornada_min=None):
     abertura = datetime.strptime(horario_abertura, FORMATO_HORA)
     fechamento = datetime.strptime(horario_fechamento, FORMATO_HORA)
-    folga = int((fechamento - abertura).total_seconds() // 60) - _minutos_jornada(jornada_min)
-    if folga <= 0:
-        return 1
-    for limite, quantidade in LIMIARES_TURNOS:
-        if folga <= limite:
-            return quantidade
-    return TURNOS_MAX
+    jornada = _minutos_jornada(jornada_min)
+    minutos = int((fechamento - abertura).total_seconds() // 60)
+    span = minutos - jornada
+    return abertura, fechamento, jornada, max(span, 0)
 
 
-def _inicios_minutos(span, quantidade):
-    if quantidade == 1 or span <= 0:
+def _deslocamentos_turnos(span):
+    # O primeiro começa na abertura. Os seguintes, de hora em hora.
+    # Para no primeiro horário em que o turno alcança o fechamento.
+    if span <= 0:
         return [0]
-    passo = min(PASSO_MANHA, span // (quantidade - 1))
-    passo = max(passo, 1)
-    inicios = [indice * passo for indice in range(quantidade - 1)]
-    inicios.append(span)
-    if inicios[-2] >= span:
-        inicios = [round(indice * span / (quantidade - 1)) for indice in range(quantidade)]
-    inicios[0] = 0
-    inicios[-1] = span
-    for indice in range(1, quantidade):
-        if inicios[indice] <= inicios[indice - 1]:
-            inicios[indice] = inicios[indice - 1] + 1
-    if inicios[-1] > span:
-        inicios[-1] = span
-        for indice in range(quantidade - 2, 0, -1):
-            if inicios[indice] >= inicios[indice + 1]:
-                inicios[indice] = inicios[indice + 1] - 1
-    return inicios
+    resto = span % PASSO_TURNO
+    ultimo = span if resto == 0 else span + (PASSO_TURNO - resto)
+    return list(range(0, ultimo + 1, PASSO_TURNO))
+
+
+def quantidade_turnos(horario_abertura, horario_fechamento, jornada_min=None):
+    _, _, _, span = _span_turnos(horario_abertura, horario_fechamento, jornada_min)
+    return len(_deslocamentos_turnos(span))
 
 
 def calcular_horarios_turnos(horario_abertura, horario_fechamento, jornada_min=None):
-    jornada = _minutos_jornada(jornada_min)
-    abertura = datetime.strptime(horario_abertura, FORMATO_HORA)
-    fechamento = datetime.strptime(horario_fechamento, FORMATO_HORA)
-    span = int((fechamento - abertura).total_seconds() // 60) - jornada
-    if span < 0:
-        span = 0
-    quantidade = quantidade_turnos(horario_abertura, horario_fechamento, jornada)
+    abertura, fechamento, jornada, span = _span_turnos(
+        horario_abertura, horario_fechamento, jornada_min
+    )
 
     def faixa(inicio, fim):
         return f"{inicio.strftime(FORMATO_HORA)} às {fim.strftime(FORMATO_HORA)}"
 
-    # O primeiro turno abre e o último fecha. Os do meio saem de 40 em 40 minutos,
-    # ainda de manhã, para o almoço não cair todo mundo junto.
     turnos = {}
-    for indice, deslocamento in enumerate(_inicios_minutos(span, quantidade), start=1):
+    for indice, deslocamento in enumerate(_deslocamentos_turnos(span), start=1):
         inicio = abertura + timedelta(minutes=deslocamento)
         fim = min(inicio + timedelta(minutes=jornada), fechamento)
         turnos[f"T{indice}"] = faixa(inicio, fim)

@@ -91,27 +91,17 @@ Código de 3 letras. A primeira vale de segunda a sexta, a segunda é sábado, a
 
 Exemplo real, loja 12, `ADK`:
 
-- A: segunda a sexta, 06:00–21:00
-- D: sábado, 07:00–19:00
-- K: domingo, 08:00–16:20
+- A: segunda a sexta, 05:50–21:10
+- D: sábado, 06:50–19:10
+- K: domingo, 07:50–16:30
 
 O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). Faltam os ids 9, 10 e 20. A classificação ainda é manual.
 
 ## Turnos
 
-`calcular_horarios_turnos` monta as janelas do expediente. A referência de vendas e o pico usam a presença do balconista, 9h24. A quantidade de turnos depende da folga entre a abertura e o último horário em que ainda dá para cumprir a jornada:
+`calcular_horarios_turnos` monta as janelas do expediente. A referência de vendas e o pico usam a presença do balconista, 9h24. O primeiro turno começa na abertura e tem a presença do cargo. Cada turno seguinte começa 1 hora depois. A sequência para no primeiro desses horários em que o turno alcança o fechamento: esse último termina no fechamento. Se essa hora cheia passaria do expediente, o último turno fica mais curto que a presença. Se a loja abre menos que a presença, só existe o T1, da abertura ao fechamento. Ninguém começa antes de abrir nem fica depois de fechar.
 
-| Folga até o último início | Turnos |
-|---|---|
-| Cabe na presença do turno | 1, só T1 |
-| Até 3h | 5 |
-| Até 4h30 | 6 |
-| Até 6h | 7 |
-| Acima de 6h | 8 |
-
-T1 começa na abertura. O último turno termina no fechamento. Os do meio começam de 40 em 40 minutos, ainda de manhã. Se essa folga não comporta o passo de 40 minutos, o passo encolhe para caber. Ninguém começa antes de abrir nem fica depois de fechar.
-
-Na ADK, com a presença de 9h24, segunda a sexta (06:00–21:00) tem 7 turnos: T1 06:00–15:24, T2 06:40–16:04, T3 07:20–16:44, T4 08:00–17:24, T5 08:40–18:04, T6 09:20–18:44 e T7 11:36–21:00. Sábado tem 5. Domingo 08:00–16:20 cabe em um turno só, da abertura ao fechamento. O farmacêutico, com presença de 9h, também tem 7 turnos na segunda a sexta; o T1 vai de 06:00 às 15:00 e o último continua terminando às 21:00.
+Na ADK, com a presença de 9h24, segunda a sexta (05:50–21:10) tem 7 turnos: T1 05:50–15:14, T2 06:50–16:14, T3 07:50–17:14, T4 08:50–18:14, T5 09:50–19:14, T6 10:50–20:14 e T7 11:50–21:10. Sábado tem 4: T1 06:50–16:14, T2 07:50–17:14, T3 08:50–18:14 e T4 09:50–19:10. Domingo 07:50–16:30 cabe em um turno só, da abertura ao fechamento. O farmacêutico, com presença de 9h, tem 8 turnos na segunda a sexta; o T1 vai de 05:50 às 14:50 e o último, T8, vai de 12:50 às 21:10.
 
 De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é o número de pessoas no T1. O fechamento é o número no último turno do dia. Os do meio não têm piso. No dia que só tem T1, vale a abertura. O simultâneo é o número de pessoas ao mesmo tempo no meio do expediente, de segunda a sábado. Domingo tem o próprio simultâneo, sem passar do de segunda a sábado. A grade cobre esse número. Se a equipe não chega nele sem quebrar a 5x2, entram linhas Lacuna até fechar. A preferência de início empurra quem sobra para os turnos da manhã e segura o fechamento no número pedido.
 
@@ -177,7 +167,7 @@ O que a semanal já faz, vale em cada semana do mês: 5x2, abertura, fechamento,
 
 Só no mês:
 
-1. Descanso de 11 horas, duro. Entre o fim de um turno e o início do próximo dia têm de sobrar 11 horas. Quem sai às 22:00 não entra às 06:00. Na ADK, o turno que fecha a loja seguido de T1 no dia seguinte é proibido. Os pares saem de `pares_sem_descanso`.
+1. Descanso de 11 horas, duro. Entre o fim de um turno e o início do próximo dia têm de sobrar 11 horas. Quem sai às 22:00 não entra às 06:00. Na ADK, quem fecha às 21:10 não entra no T1 das 05:50 no dia seguinte. Os pares saem de `pares_sem_descanso`.
 2. No máximo duas folgas seguidas, duro. Vale cada balconista no mês inteiro, inclusive na virada da semana. Três folgas em dias corridos é proibido. Semana cortada entra nessa conta.
 3. No máximo cinco trabalhos a cada 7 dias, duro, e não desliga. Vale em qualquer janela de 7 dias corridos, começando em qualquer dia, inclusive na virada do mês. Dia de loja fechada entra. Há pelo menos 2 folgas e no máximo 3. A terceira só cabe na janela que atravessa a sexta. A semana de sábado a sexta continua com exatamente 2.
 4. Domingo, duro, e não desliga. Homem: no máximo dois domingos seguidos. Se trabalha dois, o seguinte é folga. Mulher: não trabalha dois domingos seguidos. Não é obrigada a trabalhar no domingo e pode folgar vários seguidos. Se o turno dela não existe no domingo, essa regra não entra. O gênero vem da tabela da equipe. Sem marcação, conta como homem. Lacuna segue o homem, porque não está na tabela. Vale para todo cargo, com a loja aberta no domingo, inclusive na virada do mês para quem tem o mesmo nome. Domingo de loja fechada não conta como trabalho.
