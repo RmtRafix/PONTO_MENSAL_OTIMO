@@ -3,7 +3,7 @@ from pathlib import Path
 import streamlit as st
 
 from acesso import eh_admin, usuario_logado
-from banco import autenticar
+from banco import autenticar, trocar_propria_senha
 
 
 LOGO_DROGA_CLARA = Path(__file__).resolve().parent / "assets" / "logo_completo.png"
@@ -94,10 +94,7 @@ st.markdown(
         color: #ffffff;
         border-color: #112b67;
     }
-    [class*="st-key-faixa_sessao"] [class*="st-key-sair_sessao"] {
-        display: flex;
-        justify-content: flex-end;
-    }
+    [class*="st-key-abrir_trocar_senha"] button,
     [class*="st-key-sair_sessao"] button {
         background: #ffffff;
         color: #173989;
@@ -106,10 +103,32 @@ st.markdown(
         padding: 0.15rem 1.1rem;
         font-weight: 600;
     }
+    [class*="st-key-abrir_trocar_senha"] button:hover,
     [class*="st-key-sair_sessao"] button:hover {
         background: #173989;
         color: #ffffff;
         border-color: #173989;
+    }
+    [data-testid="stDialog"] [data-testid="stForm"] {
+        border: none;
+        background: transparent;
+        padding: 0;
+        box-shadow: none;
+    }
+    [data-testid="stDialog"] [data-testid="stFormSubmitButton"] {
+        width: 100%;
+    }
+    [data-testid="stDialog"] [data-testid="stFormSubmitButton"] button {
+        width: 100%;
+        background: #173989;
+        color: #ffffff;
+        border: 1px solid #173989;
+        font-weight: 600;
+    }
+    [data-testid="stDialog"] [data-testid="stFormSubmitButton"] button:hover {
+        background: #112b67;
+        color: #ffffff;
+        border-color: #112b67;
     }
     [class*="st-key-faixa_sessao"] {
         margin-bottom: 0.15rem;
@@ -153,6 +172,36 @@ def _tela_login():
                 st.rerun()
             except ValueError as erro:
                 st.error(str(erro))
+
+
+@st.dialog("Trocar senha", icon=":material/key:")
+def _dialogo_trocar_senha():
+    pessoa = usuario_logado()
+    if not pessoa or not pessoa.get("id"):
+        st.error("Entre de novo para trocar a senha.")
+        return
+    st.caption(f"{pessoa['email']}. A nova senha vale no próximo acesso.")
+    with st.form("form_trocar_senha"):
+        atual = st.text_input("Senha atual", type="password")
+        nova = st.text_input(
+            "Nova senha",
+            type="password",
+            help="Pelo menos 6 caracteres.",
+        )
+        confirma = st.text_input("Confirmar nova senha", type="password")
+        enviar = st.form_submit_button("Salvar nova senha", type="primary", width="stretch")
+    if not enviar:
+        return
+    if nova != confirma:
+        st.error("A confirmação da senha não confere.")
+        return
+    try:
+        trocar_propria_senha(pessoa["id"], atual, nova)
+    except ValueError as erro:
+        st.error(str(erro))
+        return
+    st.session_state["senha_aviso"] = "Senha alterada."
+    st.rerun()
 
 
 if usuario_logado() is None:
@@ -200,19 +249,36 @@ if eh_admin():
 
 pagina = st.navigation(paginas, position="top")
 
+aviso_senha = st.session_state.pop("senha_aviso", None)
+if aviso_senha:
+    st.toast(aviso_senha)
+
 logado = usuario_logado()
 with st.container(key="faixa_sessao"):
-    marca, texto, sair = st.columns([1, 4, 1], vertical_alignment="center")
+    marca, texto, acoes = st.columns([1.15, 4.2, 2.5], vertical_alignment="center")
     marca.image(LOGO_DROGA_CLARA, width=156)
     texto.markdown(
         f"<p class='quem-entrou'><strong>{logado['nome_usuario']}</strong>"
         f"<span>{logado['tipo']}</span></p>",
         unsafe_allow_html=True,
     )
-    with sair:
-        if st.button("Sair", key="sair_sessao"):
-            st.session_state.pop("usuario_logado", None)
-            _limpar_escala_da_sessao()
-            st.rerun()
+    with acoes:
+        with st.container(
+            horizontal=True,
+            horizontal_alignment="right",
+            vertical_alignment="center",
+            gap="small",
+        ):
+            if st.button(
+                "Trocar senha",
+                key="abrir_trocar_senha",
+                icon=":material/key:",
+                help="Altera a senha deste acesso.",
+            ):
+                _dialogo_trocar_senha()
+            if st.button("Sair", key="sair_sessao"):
+                st.session_state.pop("usuario_logado", None)
+                _limpar_escala_da_sessao()
+                st.rerun()
 st.title(pagina.title, icon=pagina.icon)
 pagina.run()

@@ -731,9 +731,58 @@ def atualizar_usuario(usuario_id, email, nome_usuario, filial_acesso, tipo, stat
         _erro_usuario(erro)
 
 
-def autenticar(email, senha):
+def _senha_confere(hash_banco, senha):
     import bcrypt
 
+    if isinstance(hash_banco, str):
+        hash_banco = hash_banco.encode("utf-8")
+    return bcrypt.checkpw(senha.encode("utf-8"), hash_banco)
+
+
+def trocar_propria_senha(usuario_id, senha_atual, senha_nova):
+    atual = senha_atual or ""
+    nova = senha_nova or ""
+    if not atual:
+        raise ValueError("Informe a senha atual.")
+    if not nova.strip():
+        raise ValueError("Informe a nova senha.")
+    if len(nova) < 6:
+        raise ValueError("A senha precisa ter pelo menos 6 caracteres.")
+    with engine().connect() as conexao:
+        linha = conexao.execute(
+            text(
+                """
+                SELECT id, senha_hash, status
+                FROM usuarios
+                WHERE id = :id
+                """
+            ),
+            {"id": int(usuario_id)},
+        ).mappings().first()
+    if linha is None:
+        raise ValueError("Esse usuário não está mais cadastrado.")
+    if linha["status"] != "ATIVO":
+        raise ValueError("Este usuário está inativo.")
+    if not _senha_confere(linha["senha_hash"], atual):
+        raise ValueError("A senha atual não confere.")
+    if nova == atual:
+        raise ValueError("A nova senha precisa ser diferente da atual.")
+    with engine().begin() as conexao:
+        resultado = conexao.execute(
+            text(
+                """
+                UPDATE usuarios
+                SET senha_hash = :senha_hash
+                WHERE id = :id AND status = 'ATIVO'
+                """
+            ),
+            {"id": int(usuario_id), "senha_hash": _hash_senha(nova)},
+        )
+        if resultado.rowcount == 0:
+            raise ValueError("Esse usuário não está mais cadastrado.")
+
+
+def autenticar(email, senha):
     informado = email or ""
     if (
         not informado
@@ -758,10 +807,7 @@ def autenticar(email, senha):
         ).mappings().first()
     if linha is None:
         raise ValueError("Email ou senha não conferem.")
-    hash_banco = linha["senha_hash"]
-    if isinstance(hash_banco, str):
-        hash_banco = hash_banco.encode("utf-8")
-    if not bcrypt.checkpw(senha.encode("utf-8"), hash_banco):
+    if not _senha_confere(linha["senha_hash"], senha):
         raise ValueError("Email ou senha não conferem.")
     if linha["status"] != "ATIVO":
         raise ValueError("Este usuário está inativo.")
