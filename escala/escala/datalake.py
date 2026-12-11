@@ -13,6 +13,11 @@ from modelo import (
 
 
 PASTA = Path(__file__).resolve().parent / "DATALAKE_PROVISORIO"
+ARQUIVOS = (
+    "base_geral.parquet",
+    "base_grafico_hora.parquet",
+    "base_grafico_hora_fim_de_semana.parquet",
+)
 
 NOME_PARA_DIA = {
     "Segunda-feira": "Segunda",
@@ -25,12 +30,17 @@ NOME_PARA_DIA = {
 }
 
 
+def assinatura_arquivos():
+    # Muda quando o BASE_HORA troca um parquet. O cache da tela usa isso de chave.
+    marcas = []
+    for nome in ARQUIVOS:
+        stat = (PASTA / nome).stat()
+        marcas.append((nome, stat.st_mtime_ns, stat.st_size))
+    return tuple(marcas)
+
+
 def carregar_bases():
-    return (
-        pd.read_parquet(PASTA / "base_geral.parquet"),
-        pd.read_parquet(PASTA / "base_grafico_hora.parquet"),
-        pd.read_parquet(PASTA / "base_grafico_hora_fim_de_semana.parquet"),
-    )
+    return tuple(pd.read_parquet(PASTA / nome) for nome in ARQUIVOS)
 
 
 def _rotulo_hora(hora):

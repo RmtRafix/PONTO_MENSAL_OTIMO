@@ -2,7 +2,7 @@
 
 Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz hoje, onde cada regra mora e o que ainda não existe. Ao terminar uma mudança, atualize este arquivo no mesmo trabalho.
 
-Atualizado em 08/12/2026.
+Atualizado em 11/12/2026.
 
 ## Onde cada versão fica
 
@@ -109,11 +109,13 @@ De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é
 
 Vêm do `DATALAKE_PROVISORIO` e ficam travados na sidebar. A filial, o ano e o mês continuam editáveis. Os números de cada cargo ficam na aba da escala mensal. O pico entra na geração dos balconistas.
 
-Os três parquets foram gerados por `escala/BASE_HORA.py`:
+`escala/BASE_HORA.py` lê o SQL Server e regrava os três parquets em `escala/escala/DATALAKE_PROVISORIO`. A consulta vai de três meses antes do dia 1 do mês atual até o início do mês seguinte. A gravação troca o arquivo inteiro, para a tela não ler um parquet pela metade. Pode rodar todo dia, de qualquer pasta.
 
-- `base_geral.parquet` — venda por filial, hora e dia da semana, de 01/08/2026 a 11/11/2026.
+- `base_geral.parquet` — venda por filial, hora e dia da semana.
 - `base_grafico_hora.parquet` — dias úteis, percentil 80 de vendas e moda de colaboradores por hora.
 - `base_grafico_hora_fim_de_semana.parquet` — o mesmo, sábado e domingo juntos.
+
+A tela guarda essa leitura em cache. A chave é o instante e o tamanho de cada parquet. Quando o `BASE_HORA.py` troca os arquivos, o próximo acesso daquele processo lê a venda nova. Atualizar a venda não pede `pm2 restart`. Mudança em `modelo.py` continua pedindo, porque o processo guarda o solver importado.
 
 Dia de pico: maior média de vendas por dia da semana, só entre os dias em que a filial abre. O 5º dia útil de cada mês fica de fora dessa média, porque o pagamento puxa o pico para a data em que ele cai. Turno de pico: turno cujo meio fica mais perto da hora de maior venda na curva desse período (dias úteis ou fim de semana), no horário do dia de pico. Dia curto continua só com T1. A referência pinta o dia de pico em vermelho e, no gráfico do período, a faixa do turno e a hora.
 

@@ -1,8 +1,9 @@
-import pyodbc
-import pandas as pd
 import os
+from pathlib import Path
+
+import pandas as pd
+import pyodbc
 from dotenv import load_dotenv
-from datetime import datetime
 
 load_dotenv(override=True)
 
@@ -13,6 +14,16 @@ senha = os.getenv('SENHA')
 token = os.getenv('TOKEN_BOT')
 frases_json = os.getenv('DICIONARIO_FRASES')
 ids_json = os.getenv('DICIONARIO_IDS')
+
+
+PASTA = Path(__file__).resolve().parent / "escala" / "DATALAKE_PROVISORIO"
+
+
+def _gravar(tabela, nome):
+    destino = PASTA / nome
+    temporario = PASTA / f"{Path(nome).stem}.gravando.parquet"
+    tabela.to_parquet(temporario, index=False)
+    temporario.replace(destino)
 
 
 conexao_banco = pyodbc.connect(f'DRIVER={{ODBC Driver 18 for SQL Server}};SERVER={servidor};DATABASE={basedados};UID={login};PWD={senha};TrustServerCertificate=yes; timeout=5000')
@@ -115,9 +126,9 @@ try:
                                                         'CARGA_DE_TRABALHO':'Carga'})
 
     
-    df_horas_filial.to_parquet('base_geral.parquet', index=False)
-    df_grafico_geral_fin.to_parquet('base_grafico_hora_fim_de_semana.parquet', index=False)
-    df_grafico_geral.to_parquet('base_grafico_hora.parquet', index=False)
+    _gravar(df_horas_filial, "base_geral.parquet")
+    _gravar(df_grafico_geral_fin, "base_grafico_hora_fim_de_semana.parquet")
+    _gravar(df_grafico_geral, "base_grafico_hora.parquet")
     conexao_banco.close()
 except Exception as e:
     print(f"Erro ao processar dados: {e}")

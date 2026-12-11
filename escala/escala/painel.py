@@ -4,7 +4,7 @@ from pathlib import Path
 import streamlit as st
 
 from acesso import filiais_permitidas
-from datalake import carregar_bases, montar_referencia
+from datalake import assinatura_arquivos, carregar_bases, montar_referencia
 from feriados import feriados_no_mes
 from modelo import (
     DIAS_SEMANA,
@@ -40,7 +40,9 @@ LOGO_DROGA_CLARA = Path(__file__).resolve().parent / "assets" / "logo_completo.p
 
 
 @st.cache_data(show_spinner=False)
-def _ler_datalake():
+def _ler_datalake(assinatura):
+    # A assinatura entra na chave. Parquet novo é lido no próximo acesso, sem reiniciar.
+    del assinatura
     return carregar_bases()
 
 
@@ -180,7 +182,7 @@ def painel_loja(mensal=False, equipe=True, mostrar_regras=None):
         else:
             st.sidebar.caption("Esta filial não abre no domingo.")
 
-    geral, uteis, fds = _ler_datalake()
+    geral, uteis, fds = _ler_datalake(assinatura_arquivos())
     referencia = montar_referencia(geral, uteis, fds, id_loja, classificacao)
     if referencia is None:
         st.sidebar.error("Esta filial não tem venda no datalake provisório.")
