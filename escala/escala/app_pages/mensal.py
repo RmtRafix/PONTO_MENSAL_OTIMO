@@ -19,6 +19,10 @@ from modelo import (
     decodificar_classificacao,
     continuidade_por_id,
     continuidade_por_nome,
+    DSR,
+    FERIAS,
+    FOLGA_BANCO,
+    _ausencia_na_tela,
     detalhe_do_dia,
     diagnosticar_escala,
     gerar_escala_mensal,
@@ -207,10 +211,14 @@ def _rotulo_lacuna(valor):
 
 
 def _com_nomes(grade, nomes):
-    reais = [valor for valor in grade["Balconista"] if not _eh_linha_lacuna(valor)]
-    if len(reais) != len(nomes):
-        return grade
     saida = grade.copy()
+    for coluna in saida.columns:
+        if coluna == "Balconista":
+            continue
+        saida[coluna] = [_ausencia_na_tela(valor) for valor in saida[coluna]]
+    reais = [valor for valor in saida["Balconista"] if not _eh_linha_lacuna(valor)]
+    if len(reais) != len(nomes):
+        return saida
     indice = 0
     rotulos = []
     for valor in saida["Balconista"]:
@@ -280,19 +288,25 @@ def _config_grade(grade, foto, regras, cargo):
         detalhe = detalhe_do_dia(foto["classificacao"], dia, regras, foto["jornada_min"])
         linhas = []
         if detalhe["horario"] is None:
-            linhas.append(f"{detalhe['nome']}: loja fechada")
+            linhas.append(f"{detalhe['nome']}: loja fechada. A geração deixa {DSR}.")
+            linhas.append("Edição: T1 a T9, DSR, FER ou FB.")
         else:
             linhas.append(f"{detalhe['nome']}: {detalhe['horario'][0]} às {detalhe['horario'][1]}")
             for codigo in detalhe["turnos"]:
                 linhas.append(f"{codigo}: {detalhe['faixas'].get(codigo, codigo)}")
         if dia in feriados:
             linhas.append(feriados[dia])
-        linhas.append("F: folga")
+        if DSR in detalhe["opcoes"]:
+            linhas.append(f"{DSR}: descanso semanal")
+        if FERIAS in detalhe["opcoes"]:
+            linhas.append(f"{FERIAS}: férias")
+        if FOLGA_BANCO in detalhe["opcoes"]:
+            linhas.append(f"{FOLGA_BANCO}: folga banco de horas")
         config[coluna] = st.column_config.SelectboxColumn(
             _rotulo_coluna(dia, quinto, feriados),
             options=detalhe["opcoes"],
             required=True,
-            disabled=detalhe["opcoes"] == ["F"],
+            disabled=detalhe["opcoes"] == [DSR],
             help=" · ".join(linhas),
         )
     return config

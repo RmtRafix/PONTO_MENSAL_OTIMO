@@ -19,12 +19,12 @@ from modelo import (
 
 
 ID_LOJA_CLASS = {
-    1: 'HEH', 2: 'FCA', 3: 'BAB', 4: 'IGF', 5: 'HEJ', 6: 'JHG', 7: 'IGF',
-    8: 'IGK', 11: 'EFL', 12: 'ADK', 13: 'HFA', 14: 'HDA', 15: 'DDA', 16: 'HFA',
-    17: 'HDA', 18: 'IGF', 19: 'CBC', 21: 'DDA', 22: 'GDA', 23: 'HDH', 24: 'HDA',
-    25: 'IGF', 26: 'DDA', 27: 'IGF', 28: 'HDA', 29: 'IGF', 30: 'DEA', 31: 'IGD',
-    32: 'HFL', 33: 'ADA', 34: 'IGF', 35: 'HDI', 36: 'IGE', 37: 'HFE', 38: 'HFK',
-    39: 'DDA', 40: 'IGF', 41: 'IGF', 42: 'DDK', 43: 'HEH', 44: 'HDA',
+    1: 'HDH', 2: 'GDA', 3: 'BAB', 4: 'IGF', 5: 'HEN', 6: 'JHG', 7: 'IGF',
+    8: 'IGJ', 9: 'IGL', 11: 'BFL', 12: 'ADJ', 13: 'HDA', 14: 'HDA', 15: 'HDA',
+    16: 'HFH', 17: 'HFA', 18: 'IGF', 19: 'CBC', 21: 'DFA', 22: 'GDA', 23: 'HDH',
+    24: 'HDA', 25: 'IGF', 26: 'DDA', 27: 'IFE', 28: 'HDA', 29: 'IGF', 30: 'HEA',
+    31: 'IGD', 32: 'HFM', 33: 'KDA', 34: 'IGE', 35: 'HDH', 36: 'IGE', 37: 'HEM',
+    38: 'IGF', 39: 'DDA', 40: 'IGF', 41: 'HFE', 42: 'DDO', 43: 'HEH', 44: 'LJA',
 }
 
 MESES = [
@@ -48,7 +48,7 @@ def _ler_datalake(assinatura):
 
 def colorir_celula(val):
     if isinstance(val, str):
-        if val == "F" or "FOLGA" in val:
+        if val.strip().upper() in {"F", "DSR", "FER", "FB", "FOLGA"} or "FOLGA" in val.upper():
             return "background-color: #DFF2E8; color: #05553B"
         if val.startswith("T") and val[1:].isdigit():
             indice = int(val[1:])

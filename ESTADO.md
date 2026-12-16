@@ -2,7 +2,7 @@
 
 Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz hoje, onde cada regra mora e o que ainda não existe. Ao terminar uma mudança, atualize este arquivo no mesmo trabalho.
 
-Atualizado em 11/12/2026.
+Atualizado em 16/12/2026.
 
 ## Onde cada versão fica
 
@@ -18,7 +18,7 @@ A presença do turno depende do cargo. Balconista, fiscal, líder, operador, fax
 
 A entrada é um cartão no centro da tela e pede email e senha. O email só entra todo em minúsculas, sem espaço, como está gravado. Na faixa do usuário, à direita do nome, ficam Trocar senha e Sair. Trocar senha abre um cartão com a senha atual, a nova e a confirmação. Vale para quem está logado, inclusive quem não é ADMIN. A senha atual precisa conferir. A nova tem pelo menos 6 caracteres, não pode repetir a atual e passa a valer no próximo acesso. Isso não altera email, tipo, status nem filiais. Usuário inativo não entra. Depois do login, a navegação tem Escala mensal, Referência de vendas e Histórico. A aba Usuários só aparece para ADMIN. Cada pessoa cria e salva escala só nas filiais do próprio `filial_acesso`. O histórico também só lista essas filiais. A semanal continua no código (`app_pages/semanal.py`) e não entra na navegação. Não apague a semanal ao mexer na mensal. A semanal segue só o balconista, já com a presença de 9h24.
 
-O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a lista começa em Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1, Operador 1, Faxineira 1 ou Repositor 1, e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula, ETL nem feriado.
+O solver ainda usa `Balconista_1` … por dentro, em qualquer cargo. Na tela, a lista começa em Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1, Operador 1, Faxineira 1 ou Repositor 1, e a pessoa troca pelo nome. Nome vazio volta ao padrão. Não há matrícula nem ETL. Feriado existe e está em `feriados.py`.
 
 ## Como rodar
 
@@ -64,7 +64,7 @@ O app está em `escala/escala/`. O PM2 e o Nginx ficam na pasta `escala/`.
 | `app_pages/usuarios.py` | Cria e edita usuários. Sem a sidebar da loja. |
 | `app_pages/referencia.py` | Curva de vendas: um gráfico de dias úteis e outro de fim de semana. |
 | `banco.py` | MySQL da escala gravada, banco `escala` na VPS. Sem Streamlit. Na máquina local abre túnel SSH. Na própria VPS, se a porta 3306 responde, liga direto. |
-| `grade.py` | Tabela HTML do mês, na geração e no histórico. Todo turno na cor do T1. Folga em verde. A última linha, Trabalhando, conta quem não está de folga no dia, inclusive lacuna. |
+| `grade.py` | Tabela HTML do mês, na geração e no histórico. Todo turno na cor do T1. DSR em verde, FER no laranja `#D0261E` e FB no amarelo `#FFF0DB`. A última linha, Trabalhando, conta quem não está em uma dessas ausências no dia, inclusive lacuna. |
 | `planilha.py` | Excel da escala: capa e grade. Sem Streamlit. |
 | `datalake.py` | Lê o `DATALAKE_PROVISORIO` e calcula dia de pico, hora de pico e turno de pico. Sem Streamlit. |
 | `painel.py` | Sidebar compartilhada: logo da Droga Clara no topo, filial, mínimos, pico, feriados do mês, legendas. No mês também pede ano e mês. |
@@ -75,7 +75,7 @@ O app está em `escala/escala/`. O PM2 e o Nginx ficam na pasta `escala/`.
 
 Dependências locais em `escala/pyproject.toml`: Streamlit 1.67, pandas 3, numpy 2, OR-Tools 9 (`ortools.sat.python.cp_model`), openpyxl, pyodbc, dotenv, PyMySQL, SQLAlchemy, sshtunnel, Paramiko e bcrypt. O `pyodbc` só serve ao `BASE_HORA.py`. O `dotenv` lê o `.env` do datalake e o da escala. O `bcrypt` grava a senha do usuário. O deploy na nuvem usa `escala/escala/requirements.txt`, com as bibliotecas do MySQL e sem `pyodbc`.
 
-Tema em `escala/.streamlit/config.toml` e uma cópia em `.streamlit/config.toml` na raiz, para o Streamlit Cloud achar o arquivo. Paleta da Droga Clara, visual claro: azul `#173989`, fundo `#F4F7FC`, vermelho `#D0261E`. Na grade colorida, todo turno usa o azul claro do T1, `#E6F4FB`, e a folga usa o verde `#1F9D55`. A barra de cima e a barra Gerar/Salvar/Exportar são azul com botão claro. Claro e escuro do sistema usam a mesma paleta, para a tela não voltar ao tema escuro.
+Tema em `escala/.streamlit/config.toml` e uma cópia em `.streamlit/config.toml` na raiz, para o Streamlit Cloud achar o arquivo. Paleta da Droga Clara, visual claro: azul `#173989`, fundo `#F4F7FC`, vermelho `#D0261E`. Na grade colorida, todo turno usa o azul claro do T1, `#E6F4FB`. DSR usa o verde `#1F9D55`. FER usa o laranja `#D0261E`. FB usa o amarelo `#FFF0DB` do 5º dia útil, com texto `#5C3000`. A barra de cima e a barra Gerar/Salvar/Exportar são azul com botão claro. Claro e escuro do sistema usam a mesma paleta, para a tela não voltar ao tema escuro.
 
 A logo `assets/logo_completo.png` fica no topo da sidebar e na linha do corpo, ao lado de “DrogaClara · Escala da loja · jornada 5x2”. O título da aba é “Escala 5x2 · DrogaClara”.
 
@@ -89,19 +89,21 @@ O `origin` está em HTTPS. O deploy no Streamlit Community Cloud não foi feito.
 
 Código de 3 letras. A primeira vale de segunda a sexta, a segunda é sábado, a terceira é domingo. Cada letra aponta para abertura e fechamento nas tabelas `TABELA_SEG_SEX`, `TABELA_SABADO` e `TABELA_DOMINGO` em `modelo.py`. Domingo `A` é loja fechada (`None`).
 
-Exemplo real, loja 12, `ADK`:
+Exemplo real, loja 12, `ADJ`:
 
 - A: segunda a sexta, 05:50–21:10
 - D: sábado, 06:50–19:10
-- K: domingo, 07:50–16:30
+- J: domingo, 07:50–16:10
 
-O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). Faltam os ids 9, 10 e 20. A classificação ainda é manual.
+Além das letras que já existiam, segunda a sexta tem `K` 05:20–21:10 e `L` 06:50–20:40. Sábado tem `I` 05:20–19:10 e `J` 06:50–18:40. Domingo `I` é 07:50–14:10, e também existem `M` 07:50–19:10, `N` 06:50–16:10 e `O` 06:50–14:10.
+
+O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). A filial 9 está no mapa, com `IGL`. Faltam os ids 10 e 20. A classificação ainda é manual.
 
 ## Turnos
 
 `calcular_horarios_turnos` monta as janelas do expediente. A referência de vendas e o pico usam a presença do balconista, 9h24. O primeiro turno começa na abertura e tem a presença do cargo. Cada turno seguinte começa 1 hora depois. A sequência para no primeiro desses horários em que o turno alcança o fechamento: esse último termina no fechamento. Se essa hora cheia passaria do expediente, o último turno fica mais curto que a presença. Se a loja abre menos que a presença, só existe o T1, da abertura ao fechamento. Ninguém começa antes de abrir nem fica depois de fechar.
 
-Na ADK, com a presença de 9h24, segunda a sexta (05:50–21:10) tem 7 turnos: T1 05:50–15:14, T2 06:50–16:14, T3 07:50–17:14, T4 08:50–18:14, T5 09:50–19:14, T6 10:50–20:14 e T7 11:50–21:10. Sábado tem 4: T1 06:50–16:14, T2 07:50–17:14, T3 08:50–18:14 e T4 09:50–19:10. Domingo 07:50–16:30 cabe em um turno só, da abertura ao fechamento. O farmacêutico, com presença de 9h, tem 8 turnos na segunda a sexta; o T1 vai de 05:50 às 14:50 e o último, T8, vai de 12:50 às 21:10.
+Na loja 12, `ADJ`, com a presença de 9h24, segunda a sexta (05:50–21:10) tem 7 turnos: T1 05:50–15:14, T2 06:50–16:14, T3 07:50–17:14, T4 08:50–18:14, T5 09:50–19:14, T6 10:50–20:14 e T7 11:50–21:10. Sábado tem 4: T1 06:50–16:14, T2 07:50–17:14, T3 08:50–18:14 e T4 09:50–19:10. Domingo 07:50–16:10 cabe em um turno só, da abertura ao fechamento. O farmacêutico, com presença de 9h, tem 8 turnos na segunda a sexta; o T1 vai de 05:50 às 14:50 e o último, T8, vai de 12:50 às 21:10.
 
 De segunda a sexta o horário é o mesmo. Sábado e domingo mudam. A abertura é o número de pessoas no T1. O fechamento é o número no último turno do dia. Os do meio não têm piso. No dia que só tem T1, vale a abertura. O simultâneo é o número de pessoas ao mesmo tempo no meio do expediente, de segunda a sábado. Domingo tem o próprio simultâneo, sem passar do de segunda a sábado. A grade cobre esse número. Se a equipe não chega nele sem quebrar a 5x2, entram linhas Lacuna até fechar. A preferência de início empurra quem sobra para os turnos da manhã e segura o fechamento no número pedido.
 
@@ -127,7 +129,7 @@ O botão Salvar escala, na tela do mês, grava a grade que está na tela no MySQ
 
 O login do app entra como `rafa@127.0.0.1` pelo túnel. No servidor, o `root` do MySQL continua `auth_socket` só em `localhost` e o app não usa essa conta.
 
-O banco `escala` tem duas tabelas. `escalas` segue o SQLite do teste: código, data, filial, classificação, competência, cargo, equipe, mínimos, pico e `grade_json`. A linha do teste já está nela, loja 1, novembro de 2026, balconista, código `22112026-41816785`. `usuarios` guarda quem acessa o sistema: `email` único, `nome_usuario`, `filial_acesso`, `senha_hash`, `tipo` e `status`, com `id` automático. `filial_acesso` é uma lista JSON, com uma filial ou várias: `[12]` ou `[12, 34]`. Lista vazia e número solto não entram. O tipo só aceita GERENTE, SUPERVISOR e ADMIN. O status só aceita ATIVO e INATIVO. A senha nova vira hash bcrypt; na edição, senha em branco mantém a atual. Quem está logado troca a própria senha na faixa do usuário: a atual precisa conferir, a nova tem pelo menos 6 caracteres e não pode ser igual à atual. O ADMIN continua podendo definir a senha de outra pessoa na aba Usuários, sem informar a senha atual. A aba Usuários cria e edita esses campos e só abre para ADMIN. Quando o cadastro novo entra, a tela mostra a confirmação e o formulário volta vazio, em Novo usuário. Na edição, a confirmação aparece e os dados do usuário continuam na tela. O login compara a senha com o hash. Quem não é ADMIN não vê essa aba. A filial da sidebar, a geração, o salvamento e o histórico ficam nas filiais do usuário logado. Cada filial do mapa, da 1 à 44, tem um gerente ativo com email `lojaNN@drogaclara.com`, nome `Loja_NN` e acesso só à própria filial. As filiais 9, 10 e 20 continuam fora do mapa e não têm essa conta.
+O banco `escala` tem duas tabelas. `escalas` segue o SQLite do teste: código, data, filial, classificação, competência, cargo, equipe, mínimos, pico e `grade_json`. A linha do teste já está nela, loja 1, novembro de 2026, balconista, código `22112026-41816785`. `usuarios` guarda quem acessa o sistema: `email` único, `nome_usuario`, `filial_acesso`, `senha_hash`, `tipo` e `status`, com `id` automático. `filial_acesso` é uma lista JSON, com uma filial ou várias: `[12]` ou `[12, 34]`. Lista vazia e número solto não entram. O tipo só aceita GERENTE, SUPERVISOR e ADMIN. O status só aceita ATIVO e INATIVO. A senha nova vira hash bcrypt; na edição, senha em branco mantém a atual. Quem está logado troca a própria senha na faixa do usuário: a atual precisa conferir, a nova tem pelo menos 6 caracteres e não pode ser igual à atual. O ADMIN continua podendo definir a senha de outra pessoa na aba Usuários, sem informar a senha atual. A aba Usuários cria e edita esses campos e só abre para ADMIN. Quando o cadastro novo entra, a tela mostra a confirmação e o formulário volta vazio, em Novo usuário. Na edição, a confirmação aparece e os dados do usuário continuam na tela. O login compara a senha com o hash. Quem não é ADMIN não vê essa aba. A filial da sidebar, a geração, o salvamento e o histórico ficam nas filiais do usuário logado. Cada filial do mapa, da 1 à 44, tem um gerente ativo com email `lojaNN@drogaclara.com`, nome `Loja_NN` e acesso só à própria filial. A filial 9 está no mapa, com `IGL`, e tem gerente ativo com email `loja09@drogaclara.com`, nome `Loja_09` e acesso só à própria filial. Os usuários ADMIN também têm a 9 em `filial_acesso`. As filiais 10 e 20 continuam fora do mapa e não têm essa conta. A lista da tela só mostra a filial que está no mapa e no `filial_acesso` de quem está logado. A sessão lê essa lista no login: incluir uma filial no cadastro só aparece depois que a pessoa sai e entra de novo.
 
 O SQLite `escala/escala/dados/escalas.sqlite` não recebe gravação nova. Se a tabela MySQL estiver vazia na primeira conexão do app, as linhas desse arquivo são copiadas. Como a de teste já foi copiada, essa cópia não repete.
 
@@ -145,7 +147,7 @@ Duras:
 
 - Cada pessoa soma exatamente 5 turnos.
 - No máximo 1 turno por dia.
-- Loja fechada: ninguém trabalha.
+- Loja fechada: ninguém trabalha. A folga gravada é `DSR`.
 - Dia longo: T1 tem pelo menos a abertura e o último turno tem pelo menos o fechamento. Os do meio não têm piso.
 - Dia curto: só T1 tem a abertura.
 - Domingo aberto tem abertura e fechamento próprios. Nenhum dos dois passa do número de segunda a sábado.
@@ -169,10 +171,10 @@ O que a semanal já faz, vale em cada semana do mês: 5x2, abertura, fechamento,
 
 Só no mês:
 
-1. Descanso de 11 horas, duro. Entre o fim de um turno e o início do próximo dia têm de sobrar 11 horas. Quem sai às 22:00 não entra às 06:00. Na ADK, quem fecha às 21:10 não entra no T1 das 05:50 no dia seguinte. Os pares saem de `pares_sem_descanso`.
+1. Descanso de 11 horas, duro. Entre o fim de um turno e o início do próximo dia têm de sobrar 11 horas. Quem sai às 22:00 não entra às 06:00. Na letra A, quem fecha às 21:10 não entra no T1 das 05:50 no dia seguinte. Os pares saem de `pares_sem_descanso`.
 2. No máximo duas folgas seguidas, duro. Vale cada balconista no mês inteiro, inclusive na virada da semana. Três folgas em dias corridos é proibido. Semana cortada entra nessa conta.
 3. No máximo cinco trabalhos a cada 7 dias, duro, e não desliga. Vale em qualquer janela de 7 dias corridos, começando em qualquer dia, inclusive na virada do mês. Dia de loja fechada entra. Há pelo menos 2 folgas e no máximo 3. A terceira só cabe na janela que atravessa a sexta. A semana de sábado a sexta continua com exatamente 2.
-4. Domingo, duro, e não desliga. Homem: no máximo dois domingos seguidos. Se trabalha dois, o seguinte é folga. Mulher: não trabalha dois domingos seguidos. Não é obrigada a trabalhar no domingo e pode folgar vários seguidos. Se o turno dela não existe no domingo, essa regra não entra. O gênero vem da tabela da equipe. Sem marcação, conta como homem. Lacuna segue o homem, porque não está na tabela. Vale para todo cargo, com a loja aberta no domingo, inclusive na virada do mês para quem tem o mesmo nome. Domingo de loja fechada não conta como trabalho.
+4. Domingo, duro, e não desliga. Homem: no máximo dois domingos seguidos. Se trabalha dois, o seguinte é folga. Mulher: não trabalha dois domingos seguidos. Não é obrigada a trabalhar no domingo e pode folgar vários seguidos. Se o turno dela não existe no domingo, essa regra não entra. O gênero vem da tabela da equipe. Sem marcação, conta como homem. Lacuna segue o homem, porque não está na tabela. Vale para todo cargo, com a loja aberta no domingo, inclusive na virada do mês para quem tem o mesmo nome. Na geração, domingo de loja fechada fica em `DSR` e não conta como trabalho. Na edição, `T1` a `T9` nesse dia conta como trabalho.
 5. Duas folgas seguidas, preferência. O solver reduz a quantidade desses pares ao mínimo que as regras duras permitem. Não zera se a cobertura impedir. Sábado com domingo entra nessa conta.
 6. Fim de semana, preferência. Evita a mesma pessoa de folga em dois fins de semana seguidos e tenta revezar. Não trava a escala. Loja fechada no domingo: domingo é folga de todo mundo e a troca fica no sábado. Loja aberta: folga de fim de semana significa sábado e domingo sem trabalho.
 7. 5º dia útil do mês, preferência. Conta só segunda a sexta e pula feriado. O solver reduz a folga nesse dia ao mínimo que as regras duras permitem. Pode zerar se couber. Não é restrição dura.
@@ -223,7 +225,7 @@ A escala mensal tem sete abas: Balconistas, Fiscais de loja, Líder de loja, Far
 
 Regras gerais, na barra lateral, para qualquer cargo:
 
-- Loja fechada sem trabalho.
+- Loja fechada sem trabalho na geração. O domingo fechado sai em `DSR`. A edição desse dia aceita `T1` a `T9`, `DSR`, `FER` e `FB`.
 - Exatamente cinco turnos na semana de sábado a sexta, então exatamente duas folgas. Dia de loja fechada conta. A semana que termina no mês seguinte fica para ele completar.
 - No máximo cinco trabalhos a cada 7 dias, com pelo menos duas folgas e no máximo três. Não desliga.
 - Domingo: homem no máximo dois seguidos; mulher não trabalha dois seguidos e não é obrigada a trabalhar. Se o turno dela não existe no domingo, a regra não entra. Não desliga. Sem gênero marcado, conta como homem.
@@ -258,17 +260,17 @@ Balconistas continuam com dia de pico, encolher o pico e revezar fim de semana. 
 
 A barra lateral da escala mensal não mostra as regras gerais. Elas continuam no solver, no padrão: feriado com folga extra desmarcado, em qualquer cargo e filial, e as outras regras gerais ligadas. As regras do cargo também não aparecem na aba. O estado delas permanece: dia de pico mais cheio desmarcado, e as outras do cargo ligadas. Se a sessão já guardou outra marcação, essa marcação continua. A abertura, o fechamento, o simultâneo e os disponíveis não são flag: são os números da aba. A célula da grade continua com um turno só: essa trava não desliga, porque a coluna só guarda um valor.
 
-A grade gerada é um editor. Cada dia oferece os turnos daquele expediente e F. Dia de loja fechada fica em F. O nome gravado é o da tabela de cima.
+A grade gerada é um editor. Cada dia aberto oferece os turnos daquele expediente, DSR, FER e FB. DSR é o descanso que o solver grava. FER é férias e FB é folga banco de horas: as duas só entram pela edição. As três contam como dia sem trabalho na validação e na linha Trabalhando. Domingo de loja fechada sai em DSR na geração. A célula continua editável e aceita T1 a T9, DSR, FER e FB, para quem trabalha mesmo com a loja fechada. Escala antiga com F aparece como DSR. O nome gravado é o da tabela de cima.
 
 O botão Validar confere a grade que está na tela com as regras que continuam valendo, no estado em que estão. Regra dura quebrada aparece em erro. Dia abaixo do simultâneo também aparece em erro. Preferência fora do combinado aparece em aviso. Salvar grava mesmo assim. Gerar, Validar, Salvar e Exportar ficam na mesma barra.
 
 ## Tela do mês
 
-Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia ou `F`, numa lista fixa. Acima da grade, a tabela da equipe tem o nome, o gênero e o turno. A sidebar lista a filial, o pico e os feriados do mês. As regras gerais não aparecem. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba e está travado em escala mensal: o select mostra a opção semanal, mas não deixa escolher. A regra semanal continua no solver. Mensal prende o turno o mês inteiro para quem tem turno marcado na tabela. Variável não prende.
+Uma grade por cargo. A aba escolhe o cargo e permanece depois de gerar. Linha = pessoa. Coluna = dia 1…N. A célula é um turno daquele dia, `DSR`, `FER` ou `FB`, numa lista fixa. O solver grava `DSR`. `FER` e `FB` ficam para a edição. Acima da grade, a tabela da equipe tem o nome, o gênero e o turno. A sidebar lista a filial, o pico e os feriados do mês. As regras gerais não aparecem. O pico continua travado no datalake e entra na geração dos balconistas. O travamento fica na aba e está travado em escala mensal: o select mostra a opção semanal, mas não deixa escolher. A regra semanal continua no solver. Mensal prende o turno o mês inteiro para quem tem turno marcado na tabela. Variável não prende.
 
 No editor, o título da coluna junta o número e a marca: dia de semana, `Sáb`, `Dom`, `Fer` ou `5º`. Acima da grade, uma legenda em três colunas mostra o horário de cada turno: segunda a sexta, sábado e domingo. O mesmo horário continua na ajuda da coluna. A grade colorida continua no histórico e, na geração, dentro de “Grade colorida”. Embaixo do editor e na última linha da grade colorida, a linha Trabalhando conta quantas pessoas não estão de folga naquele dia. Lacuna entra nessa conta.
 
-Todo turno usa a cor do T1, azul claro `#E6F4FB`. A folga fica em verde destacado `#1F9D55`.
+Todo turno usa a cor do T1, azul claro `#E6F4FB`. DSR fica em verde `#1F9D55`. FER fica no laranja `#D0261E`, com texto branco. FB fica no amarelo `#FFF0DB`, com texto `#5C3000`.
 
 ## O que não fazer sem combinar
 
@@ -282,3 +284,4 @@ Todo turno usa a cor do T1, azul claro `#E6F4FB`. A folga fica em verde destacad
 - Não soltar o dia de pico nem o turno de pico. Os dois vêm do datalake e a tela deixa travado.
 - Não voltar a mostrar na barra lateral as regras gerais. Elas seguem no padrão: feriado com folga extra desmarcado e as outras ligadas. Não mudar esse padrão ao esconder a lista.
 - Não voltar a mostrar as regras do cargo na aba. Dia de pico mais cheio segue desmarcado e as outras do cargo seguem ligadas, salvo marcação que a sessão já tenha guardado. Não inverter esse estado ao esconder a lista.
+- Não voltar a gravar folga como `F`. O solver grava `DSR`. `FER` e `FB` continuam só na edição e contam como dia sem trabalho. Não travar de novo o domingo de loja fechada só em `DSR`: a geração deixa `DSR`, e a célula aceita `T1` a `T9`, `DSR`, `FER` e `FB`.

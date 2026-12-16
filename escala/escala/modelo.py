@@ -49,6 +49,10 @@ PESO_SIMULTANEO = 80
 TURNO_VARIAVEL = "Variável"
 TURNO_VARIAVEL_ABERTURA = "Variável abertura"
 TURNO_VARIAVEL_FECHAMENTO = "Variável fechamento"
+DSR = "DSR"
+FERIAS = "FER"
+FOLGA_BANCO = "FB"
+TURNOS_LOJA_FECHADA = [f"T{indice}" for indice in range(1, 10)]
 GENERO_MASCULINO = "M"
 GENERO_FEMININO = "F"
 ROTULO_MASCULINO = "Masculino"
@@ -327,21 +331,23 @@ TABELA_SEG_SEX = {
     'A': ('05:50', '21:10'), 'B': ('05:50', '22:10'), 'C': ('05:50', '23:10'),
     'D': ('06:20', '21:10'), 'E': ('06:20', '22:10'), 'F': ('06:30', '20:10'),
     'G': ('06:50', '20:10'), 'H': ('06:50', '21:10'), 'I': ('06:50', '22:10'),
-    'J': ('06:50', '23:10')
+    'J': ('06:50', '23:10'), 'K': ('05:20', '21:10'), 'L': ('06:50', '20:40')
 }
 
 TABELA_SABADO = {
     'A': ('05:50', '22:10'), 'B': ('05:50', '23:10'), 'C': ('06:30', '19:10'),
     'D': ('06:50', '19:10'), 'E': ('06:50', '20:10'), 'F': ('06:50', '21:10'),
-    'G': ('06:50', '22:10'), 'H': ('06:50', '23:10')
+    'G': ('06:50', '22:10'), 'H': ('06:50', '23:10'), 'I': ('05:20', '19:10'),
+    'J': ('06:50', '18:40')
 }
 
 TABELA_DOMINGO = {
     'A': None,
     'B': ('05:50', '22:10'), 'C': ('05:50', '23:10'), 'D': ('06:50', '19:10'),
     'E': ('06:50', '20:10'), 'F': ('06:50', '22:10'), 'G': ('06:50', '23:10'),
-    'H': ('07:50', '14:10'), 'I': ('07:50', '14:20'), 'J': ('07:50', '16:10'),
-    'K': ('07:50', '16:30'), 'L': ('07:50', '20:10')
+    'H': ('07:50', '14:10'), 'I': ('07:50', '14:10'), 'J': ('07:50', '16:10'),
+    'K': ('07:50', '16:30'), 'L': ('07:50', '20:10'), 'M': ('07:50', '19:10'),
+    'N': ('06:50', '16:10'), 'O': ('06:50', '14:10')
 }
 
 
@@ -758,7 +764,7 @@ def gerar_escala_filial(
                         linha[d] = mapa_horas.get(t, t)
                         trabalhou = True
                 if not trabalhou:
-                    linha[d] = 'FOLGA' if horario_dia is not None else 'FOLGA (Fechada)'
+                    linha[d] = DSR
             escala.append(linha)
         return pd.DataFrame(escala)
 
@@ -843,7 +849,7 @@ def _codigo_dia(solver, x, balconista, dia, turnos):
     for turno in turnos:
         if solver.Value(x[(balconista, dia, turno)]) == 1:
             return turno
-    return "F"
+    return DSR
 
 
 def opcoes_turno_pessoa(classificacao, jornada_min=None):
@@ -930,12 +936,17 @@ def detalhe_do_dia(classificacao, data, regras=None, jornada_min=None):
     horario = horarios[nome]
     turnos = turnos_do_horario(horario, regras, jornada_min)
     faixas = calcular_horarios_turnos(horario[0], horario[1], jornada_min) if horario else {}
+    # Loja fechada: o solver grava DSR. A edição aceita T1 a T9, DSR, FER e FB.
+    if horario is None:
+        opcoes = TURNOS_LOJA_FECHADA + [DSR, FERIAS, FOLGA_BANCO]
+    else:
+        opcoes = turnos + [DSR, FERIAS, FOLGA_BANCO]
     return {
         "nome": nome,
         "horario": horario,
         "turnos": turnos,
         "faixas": faixas,
-        "opcoes": (turnos + ["F"]) if turnos else ["F"],
+        "opcoes": opcoes,
     }
 
 
@@ -953,11 +964,20 @@ def _eh_lacuna(nome):
     return _nome_chave(nome).startswith("lacuna")
 
 
+def _marcada_folga(valor):
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return False
+    texto = str(valor).strip().upper()
+    return texto in {DSR, FERIAS, FOLGA_BANCO, "F", "FOLGA"} or texto.startswith("FOLGA")
+
+
 def _celula_folga(valor):
-    if valor is None:
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
         return True
     texto = str(valor).strip()
-    return texto in ("", "F", "FOLGA") or texto.startswith("FOLGA")
+    if not texto:
+        return True
+    return _marcada_folga(texto)
 
 
 def _celula_trabalho(valor):
@@ -1863,6 +1883,15 @@ def _texto_celula(valor):
     return str(valor).strip()
 
 
+def _ausencia_na_tela(valor):
+    # Escala antiga gravou F. Na tela e na validação isso é DSR.
+    texto = _texto_celula(valor)
+    chave = texto.upper()
+    if chave in {"F", "FOLGA"} or chave.startswith("FOLGA"):
+        return DSR
+    return texto
+
+
 def _data_curta(dia):
     return dia.strftime("%d/%m")
 
@@ -1928,7 +1957,7 @@ def diagnosticar_escala(
         coluna = _coluna_do_dia(grade, dia)
         if coluna is None:
             return ""
-        return _texto_celula(serie[coluna])
+        return _ausencia_na_tela(serie[coluna])
 
     def pisos(dia):
         nome = DIAS_SEMANA[dia.weekday()]
@@ -1951,7 +1980,7 @@ def diagnosticar_escala(
             opcoes = detalhes[dia]["opcoes"]
             if valor not in opcoes:
                 erros.append(
-                    f"{_data_curta(dia)}, {nome}: \"{valor or 'vazio'}\" não é turno nem folga deste dia."
+                    f"{_data_curta(dia)}, {nome}: \"{valor or 'vazio'}\" não é turno, DSR, férias nem folga banco deste dia."
                 )
             linha[dia] = valor
         grade_ok.append((nome, linha))
@@ -1980,7 +2009,7 @@ def diagnosticar_escala(
             fim = _data_curta(semana[-1])
             if not dias_antes and not dias_depois:
                 for nome, linha in grade_ok:
-                    trabalhos = sum(1 for dia in dias_semana if linha[dia] not in ("", "F"))
+                    trabalhos = sum(1 for dia in dias_semana if linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO))
                     if trabalhos != alvo:
                         erros.append(
                             f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}. "
@@ -1994,7 +2023,7 @@ def diagnosticar_escala(
                     if not passado or any(dia not in passado for dia in dias_antes):
                         continue
                     trabalhos = sum(1 for dia in dias_antes if _celula_trabalho(passado[dia]))
-                    trabalhos += sum(1 for dia in dias_semana if linha[dia] not in ("", "F"))
+                    trabalhos += sum(1 for dia in dias_semana if linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO))
                     if trabalhos != alvo:
                         erros.append(
                             f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}, "
@@ -2007,7 +2036,7 @@ def diagnosticar_escala(
                 )
                 inferior = max(0, alvo - abertos_depois)
                 for nome, linha in grade_ok:
-                    trabalhos = sum(1 for dia in dias_semana if linha[dia] not in ("", "F"))
+                    trabalhos = sum(1 for dia in dias_semana if linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO))
                     if trabalhos < inferior or trabalhos > alvo:
                         erros.append(
                             f"{nome}: {trabalhos} turnos de {inicio} a {_data_curta(dias_semana[-1])}. "
@@ -2022,12 +2051,12 @@ def diagnosticar_escala(
                 if not passado or dia not in passado:
                     return None
                 return _celula_trabalho(passado[dia])
-            return linha[dia] not in ("", "F")
+            return linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO)
 
         for nome, linha in grade_ok:
             for indice in range(len(datas) - 5):
                 janela = datas[indice:indice + 6]
-                if all(linha[dia] not in ("", "F") for dia in janela):
+                if all(linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO) for dia in janela):
                     erros.append(
                         f"{nome}: seis dias de trabalho seguidos, de {_data_curta(janela[0])} "
                         f"a {_data_curta(janela[-1])}. Não pode passar de cinco, com ou sem virada de semana."
@@ -2132,7 +2161,7 @@ def diagnosticar_escala(
             presentes = sum(
                 1
                 for nome, linha in grade_ok
-                if not _eh_lacuna(nome) and linha[dia] not in ("", "F")
+                if not _eh_lacuna(nome) and linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO)
             )
             if presentes > int(qtd_domingo):
                 erros.append(
@@ -2148,7 +2177,7 @@ def diagnosticar_escala(
                 if not passado or dia not in passado:
                     return None
                 return _celula_trabalho(passado[dia])
-            return linha[dia] not in ("", "F")
+            return linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO)
 
         def erros_dois_domingos(nome, linha, passado):
             for indice in range(len(domingos) - 2):
@@ -2205,7 +2234,7 @@ def diagnosticar_escala(
             dia_do_pico = next((dia for dia in dias_semana if dia.weekday() == indice_pico), None)
             if dia_do_pico is None or dia_do_pico in feriados_mes:
                 continue
-            no_pico = sum(1 for _, linha in grade_ok if linha[dia_do_pico] not in ("", "F"))
+            no_pico = sum(1 for _, linha in grade_ok if linha[dia_do_pico] not in ("", "F", DSR, FERIAS, FOLGA_BANCO))
             if no_pico < 2 * minimo_pico:
                 erros.append(
                     f"{_data_curta(dia_do_pico)} é dia de pico com {no_pico} pessoa(s). "
@@ -2214,7 +2243,7 @@ def diagnosticar_escala(
             for dia in dias_semana:
                 if dia == dia_do_pico or detalhes[dia]["horario"] is None:
                     continue
-                presentes = sum(1 for _, linha in grade_ok if linha[dia] not in ("", "F"))
+                presentes = sum(1 for _, linha in grade_ok if linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO))
                 if no_pico < presentes:
                     erros.append(
                         f"{_data_curta(dia_do_pico)} tem {no_pico} pessoa(s) e "
@@ -2226,7 +2255,7 @@ def diagnosticar_escala(
             for dia, seguinte in zip(datas, datas[1:]):
                 turno = linha[dia]
                 turno_seguinte = linha[seguinte]
-                if turno in ("", "F") or turno_seguinte in ("", "F"):
+                if not _celula_trabalho(turno) or not _celula_trabalho(turno_seguinte):
                     continue
                 atual = detalhes[dia]["faixas"]
                 proximo = detalhes[seguinte]["faixas"]
@@ -2247,7 +2276,7 @@ def diagnosticar_escala(
                 continue
             turno = passado.get(vespera)
             turno_seguinte = linha[primeiro]
-            if not _celula_trabalho(turno) or turno_seguinte in ("", "F"):
+            if not _celula_trabalho(turno) or not _celula_trabalho(turno_seguinte):
                 continue
             faixa_anterior = calcular_horarios_turnos(
                 horarios_loja[nome_vespera][0],
@@ -2269,7 +2298,7 @@ def diagnosticar_escala(
         for nome, linha in grade_ok:
             for indice in range(len(datas) - 2):
                 janela = datas[indice:indice + 3]
-                if all(linha[dia] == "F" for dia in janela):
+                if all(_marcada_folga(linha[dia]) for dia in janela):
                     datas_txt = ", ".join(_data_curta(dia) for dia in janela)
                     erros.append(f"{nome}: três folgas seguidas em {datas_txt}.")
             passado = antes.get(_nome_chave(nome))
@@ -2285,7 +2314,7 @@ def diagnosticar_escala(
                     if dia < primeiro:
                         folgas += int(_celula_folga(passado[dia]))
                     else:
-                        folgas += int(linha[dia] == "F")
+                        folgas += int(_marcada_folga(linha[dia]))
                 if folgas >= 3:
                     datas_txt = ", ".join(_data_curta(dia) for dia in janela)
                     erros.append(
@@ -2300,7 +2329,7 @@ def diagnosticar_escala(
         for nome, linha in grade_ok:
             if _eh_lacuna(nome):
                 if travar == "mensal" and regras["turno_mensal"]:
-                    usados = sorted({valor for valor in linha.values() if valor not in ("", "F")})
+                    usados = sorted({valor for valor in linha.values() if valor not in ("", "F", DSR, FERIAS, FOLGA_BANCO)})
                     if len(usados) > 1:
                         erros.append(
                             f"{nome} usa {', '.join(usados)} no mês. O travamento mensal pede um turno só."
@@ -2315,7 +2344,7 @@ def diagnosticar_escala(
                 fora = []
                 for dia in datas:
                     valor = linha[dia]
-                    if valor in ("", "F"):
+                    if not _celula_trabalho(valor):
                         continue
                     if valor not in turnos_da_faixa(detalhes[dia]["turnos"], codigo):
                         fora.append(f"{valor} em {_data_curta(dia)}")
@@ -2327,14 +2356,14 @@ def diagnosticar_escala(
                     )
                     erros.append(f"{nome} usa {', '.join(fora)}. {codigo} só entra {faixa}.")
                 continue
-            usados = sorted({valor for valor in linha.values() if valor not in ("", "F")})
+            usados = sorted({valor for valor in linha.values() if valor not in ("", "F", DSR, FERIAS, FOLGA_BANCO)})
             if any(valor != codigo for valor in usados):
                 erros.append(
                     f"{nome} usa {', '.join(usados)} no mês. O turno escolhido é {codigo}."
                 )
     elif travar == "mensal" and regras["turno_mensal"]:
         for nome, linha in grade_ok:
-            usados = sorted({valor for valor in linha.values() if valor not in ("", "F")})
+            usados = sorted({valor for valor in linha.values() if valor not in ("", "F", DSR, FERIAS, FOLGA_BANCO)})
             if len(usados) > 1:
                 erros.append(
                     f"{nome} usa {', '.join(usados)} no mês. O travamento mensal pede um turno só."
@@ -2348,7 +2377,7 @@ def diagnosticar_escala(
             inicio = _data_curta(dias_uteis[0])
             dias_uteis_antes = [dia for dia in semana[:5] if dia < primeiro]
             for nome, linha in grade_ok:
-                usados = {linha[dia] for dia in dias_uteis if linha[dia] not in ("", "F")}
+                usados = {linha[dia] for dia in dias_uteis if linha[dia] not in ("", "F", DSR, FERIAS, FOLGA_BANCO)}
                 passado = antes.get(_nome_chave(nome))
                 if passado and all(dia in passado for dia in dias_uteis_antes):
                     usados.update(
@@ -2369,11 +2398,11 @@ def diagnosticar_escala(
             if not domingo_aberto:
                 if sabado not in no_mes:
                     continue
-                marcadores.append((sabado.strftime("%d/%m"), lambda linha, sabado=sabado: linha[sabado] == "F"))
+                marcadores.append((sabado.strftime("%d/%m"), lambda linha, sabado=sabado: _marcada_folga(linha[sabado])))
             elif sabado in no_mes and domingo in no_mes:
                 rotulo = f"{sabado.strftime('%d/%m')}–{domingo.strftime('%d/%m')}"
                 marcadores.append(
-                    (rotulo, lambda linha, sabado=sabado, domingo=domingo: linha[sabado] == "F" and linha[domingo] == "F")
+                    (rotulo, lambda linha, sabado=sabado, domingo=domingo: _marcada_folga(linha[sabado]) and _marcada_folga(linha[domingo]))
                 )
         for nome, linha in grade_ok:
             folgas = [teste(linha) for _, teste in marcadores]
@@ -2409,7 +2438,7 @@ def diagnosticar_escala(
                             passado, sabado_prev, domingo_prev, domingo_aberto
                         )
                     elif sabado_prev in passado and _celula_folga(passado[sabado_prev]):
-                        folga_antes = linha[domingo_prev] == "F"
+                        folga_antes = _marcada_folga(linha[domingo_prev])
                     else:
                         folga_antes = False
                     if folga_antes and marcadores[0][1](linha):
@@ -2425,7 +2454,7 @@ def diagnosticar_escala(
         and quinto in no_mes
         and horarios_loja[DIAS_SEMANA[quinto.weekday()]] is not None
     ):
-        folgaram = [nome for nome, linha in grade_ok if linha[quinto] == "F"]
+        folgaram = [nome for nome, linha in grade_ok if _marcada_folga(linha[quinto])]
         if folgaram:
             avisos.append(
                 "Preferência: folga no 5º dia útil "
@@ -2442,7 +2471,7 @@ def diagnosticar_escala(
             if turno_pico not in detalhes[dia_do_pico]["turnos"]:
                 continue
             no_turno = sum(1 for _, linha in grade_ok if linha[dia_do_pico] == turno_pico)
-            no_pico = sum(1 for _, linha in grade_ok if linha[dia_do_pico] not in ("", "F"))
+            no_pico = sum(1 for _, linha in grade_ok if linha[dia_do_pico] not in ("", "F", DSR, FERIAS, FOLGA_BANCO))
             if no_pico and no_turno == 0:
                 avisos.append(
                     f"Preferência: {_data_curta(dia_do_pico)} é dia de pico e ninguém ficou em {turno_pico}."
@@ -2466,7 +2495,7 @@ def diagnosticar_escala(
         pares = 0
         for _, linha in grade_ok:
             for dia, seguinte in zip(datas, datas[1:]):
-                if linha[dia] == "F" and linha[seguinte] == "F":
+                if _marcada_folga(linha[dia]) and _marcada_folga(linha[seguinte]):
                     pares += 1
         if pares:
             notas.append(

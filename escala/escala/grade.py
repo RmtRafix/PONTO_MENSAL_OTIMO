@@ -25,7 +25,7 @@ SIGLA_DIA = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]
 
 def _eh_folga(valor):
     texto = str(valor).strip().upper()
-    return texto in ("", "F") or texto.startswith("FOLGA")
+    return texto in ("", "F", "DSR", "FER", "FB", "FOLGA") or texto.startswith("FOLGA")
 
 
 def _eh_trabalho(valor):
@@ -33,6 +33,11 @@ def _eh_trabalho(valor):
 
 
 def _celula(valor):
+    texto = str(valor).strip().upper()
+    if texto == "FER":
+        return VERMELHO, BRANCO, "700"
+    if texto == "FB":
+        return QUINTO, QUINTO_TINTA, "700"
     if _eh_folga(valor) and str(valor).strip() not in ("",):
         return FOLGA, FOLGA_TINTA, "700"
     if isinstance(valor, str) and valor.startswith("T") and valor[1:].isdigit():
@@ -140,7 +145,9 @@ def tabela_mensal(df_mes, ano, mes):
         "<div style='display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px;"
         f"color:{TINTA};font-size:12px;'>"
         f"<span style='background:{BRISA};color:{AZUL};padding:0 6px;border-radius:4px;'>T</span> turno"
-        f"<span style='background:{FOLGA};color:{FOLGA_TINTA};padding:0 6px;border-radius:4px;'>F</span> folga"
+        f"<span style='background:{FOLGA};color:{FOLGA_TINTA};padding:0 6px;border-radius:4px;'>DSR</span> descanso"
+        f"<span style='background:{VERMELHO};color:{BRANCO};padding:0 6px;border-radius:4px;'>FER</span> férias"
+        f"<span style='background:{QUINTO};color:{QUINTO_TINTA};padding:0 6px;border-radius:4px;'>FB</span> banco de horas"
         f"<span style='background:{AZUL_ESCURO};color:{BRANCO};padding:0 6px;border-radius:4px;'>sáb</span>"
         f"<span style='background:{VERMELHO};color:{BRANCO};padding:0 6px;border-radius:4px;'>dom / feriado</span>"
         f"<span style='background:{QUINTO};color:{QUINTO_TINTA};padding:0 6px;border-radius:4px;'>5º útil</span>"
