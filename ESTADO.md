@@ -243,14 +243,14 @@ O que cada cargo pede além disso:
 | Cargo | Equipe, abertura, fechamento e simultâneos | Domingo próprio | Travamento | Turnos do início | Horas |
 |---|---|---|---|---|---|
 | Balconistas | sim | sim, e um teto de disponíveis no domingo | mensal, select travado; turno por pessoa na tabela | sim | 42 h, presença 9h24 |
-| Fiscais de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
+| Fiscais de loja | sim | sim, e um teto de disponíveis no domingo | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
 | Líder de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
 | Farmacêuticos | só equipe e simultâneos | usa o mesmo simultâneo | mensal, select travado; turno por pessoa na tabela | sim | 40 h, presença 9h |
-| Operadores de loja | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | sim | 42 h, presença 9h24 |
+| Operadores de loja | sim | sim, e um teto de disponíveis no domingo | mensal, select travado; turno por pessoa na tabela | sim | 42 h, presença 9h24 |
 | Faxineiras | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
 | Repositores | sim | usa os mesmos números do resto da semana | mensal, select travado; turno por pessoa na tabela | não | 42 h, presença 9h24 |
 
-Domingo próprio dos balconistas: abertura, fechamento e simultâneos não passam dos de segunda a sábado. Disponíveis aos domingos é um teto: no máximo esse tanto trabalha em cada domingo. O padrão é a equipe inteira, então o teto só aperta quando o número baixa. Feriado continua com a cobertura de domingo que o cargo já usa. Cargo sem domingo próprio repete no domingo aberto os números da semana.
+Domingo próprio de balconistas, fiscais de loja e operadores de loja: abertura, fechamento e simultâneos não passam dos de segunda a sábado. Disponíveis aos domingos é um teto: no máximo esse tanto trabalha em cada domingo. O padrão é a equipe inteira, então o teto só aperta quando o número baixa. Feriado continua com a cobertura de domingo que o cargo já usa. Cargo sem domingo próprio repete no domingo aberto os números da semana.
 
 Em todo cargo, a tabela da equipe tem o nome, o gênero e o turno. O gênero é Masculino ou Feminino. O padrão é Masculino. As opções de turno são Variável, Variável abertura, Variável fechamento e os turnos da filial; o horário ao lado do código é o de segunda a sexta, na presença daquele cargo. O padrão do turno é Variável. Quem marca um turno fica nele o mês inteiro. Quem fica em Variável pode trocar de turno para completar abertura, fechamento e o meio. Variável abertura fica nos três primeiros turnos do dia. Variável fechamento fica nos dois últimos. A flag Turno travado no mês não aparece: a tabela é a regra. O farmacêutico usa a presença de 9h nessa lista. Os outros cargos usam 9h24.
 

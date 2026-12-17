@@ -491,9 +491,12 @@ def _controles(cargo, abre_domingo):
                     f"qtd_domingo_{cid}",
                     "No máximo estas pessoas trabalham em cada domingo. As outras ficam de folga nesse dia.",
                 )
+        nome = "Fiscais" if pessoa == "Fiscal" else (
+            f"{pessoa}es" if pessoa.endswith("r") else f"{pessoa}s"
+        )
         with c2:
             abertura_domingo = _numero(
-                f"{pessoa}s na abertura aos domingos" if pessoa != "Balconista" else "Balconistas na abertura aos domingos",
+                f"{nome} na abertura aos domingos",
                 opcoes_abertura,
                 opcoes_abertura[0],
                 f"abertura_domingo_{cid}",
@@ -501,7 +504,7 @@ def _controles(cargo, abre_domingo):
             )
         with c3:
             fechamento_domingo = _numero(
-                "Balconistas no fechamento aos domingos",
+                f"{nome} no fechamento aos domingos",
                 opcoes_fechamento,
                 opcoes_fechamento[0],
                 f"fechamento_domingo_{cid}",
@@ -509,7 +512,7 @@ def _controles(cargo, abre_domingo):
             )
         with c4:
             simultaneos_domingo = _numero(
-                "Balconistas simultâneos aos domingos",
+                f"{nome} simultâneos aos domingos",
                 opcoes_simultaneos,
                 opcoes_simultaneos[-1],
                 f"simultaneos_domingo_{cid}",
