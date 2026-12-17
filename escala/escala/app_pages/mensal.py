@@ -575,10 +575,10 @@ def _regras_da_tela(loja, cargo, numeros):
 loja = painel_loja(mensal=True, equipe=False)
 abre_domingo = decodificar_classificacao(loja["classificacao"])["Domingo"] is not None
 
-st.caption(
-    "Cada aba é um cargo. Os números e o travamento ficam aqui. "
-    "As regras do cargo e as gerais continuam valendo. Gerar monta só a aba aberta."
-)
+# st.caption(
+#     "Cada aba é um cargo. Os números e o travamento ficam aqui. "
+#     "As regras do cargo e as gerais continuam valendo. Gerar monta só a aba aberta."
+# )
 
 rotulos = {cargo["id"]: cargo["rotulo"] for cargo in CARGOS}
 escolha = st.segmented_control(
@@ -620,17 +620,17 @@ with st.container(border=True):
 opcoes_turno = None
 if cargo.get("turno_pessoa"):
     opcoes_turno = opcoes_turno_pessoa(loja["classificacao"], foto_atual["jornada_min"])
-    st.caption(
-        f"Escolha o gênero e o turno de cada {cargo['pessoa'].lower()}. "
-        "Quem tem um turno fica nele o mês inteiro, inclusive sábado e domingo. "
-        "No dia em que esse turno não existe, a pessoa folga. "
-        "Variável pode mudar de turno para fechar a cobertura. "
-        "Variável abertura só usa os três primeiros turnos do dia. "
-        "Variável fechamento só usa os dois últimos. "
-        "Feminino não trabalha dois domingos seguidos e não é obrigada a trabalhar no domingo. "
-        "Se o turno dela não existe nesse dia, essa regra não entra. "
-        "Masculino pode trabalhar dois domingos seguidos."
-    )
+    # st.caption(
+    #     f"Escolha o gênero e o turno de cada {cargo['pessoa'].lower()}. "
+    #     "Quem tem um turno fica nele o mês inteiro, inclusive sábado e domingo. "
+    #     "No dia em que esse turno não existe, a pessoa folga. "
+    #     "Variável pode mudar de turno para fechar a cobertura. "
+    #     "Variável abertura só usa os três primeiros turnos do dia. "
+    #     "Variável fechamento só usa os dois últimos. "
+    #     "Feminino não trabalha dois domingos seguidos e não é obrigada a trabalhar no domingo. "
+    #     "Se o turno dela não existe nesse dia, essa regra não entra. "
+    #     "Masculino pode trabalhar dois domingos seguidos."
+    # )
 else:
     st.caption(f"Os nomes começam em {cargo['pessoa']} 1, {cargo['pessoa']} 2… Escreva o nome da pessoa na linha.")
 nomes, turnos, generos = _nomes_editados(cargo, numeros["qtd"], opcoes_turno)

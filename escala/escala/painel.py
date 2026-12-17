@@ -203,10 +203,10 @@ def painel_loja(mensal=False, equipe=True, mostrar_regras=None):
         )
         turno_pico = referencia["turno_pico"]
         st.sidebar.markdown(f"**Turno de pico:** {turno_pico} · {referencia['faixa_turno']}")
-        st.sidebar.caption(
-            f"Hora de pico: {referencia['hora_pico']:02d}:00. "
-            "O turno é o que chega mais perto dessa hora. Calculado no datalake e travado."
-        )
+        # st.sidebar.caption(
+        #     f"Hora de pico: {referencia['hora_pico']:02d}:00. "
+        #     "O turno é o que chega mais perto dessa hora. Calculado no datalake e travado."
+        # )
 
     if equipe:
         st.sidebar.caption("Turnos desta filial")
@@ -254,7 +254,7 @@ def painel_loja(mensal=False, equipe=True, mostrar_regras=None):
             fraca = semana_fraca(ano, mes)
             if fraca is not None:
                 st.sidebar.caption(
-                    "A folga extra de quem trabalhar no feriado cai entre "
+                    "As melhores datas para a folga extra estão entre "
                     f"{fraca[0].strftime('%d/%m')} e {fraca[6].strftime('%d/%m')}."
                 )
         else:

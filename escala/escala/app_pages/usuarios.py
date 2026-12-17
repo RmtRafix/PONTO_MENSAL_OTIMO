@@ -28,10 +28,10 @@ if not eh_admin():
     st.error("Só ADMIN acessa o cadastro de usuários.")
     st.stop()
 
-st.caption(
-    "Quem entra no sistema. O tipo é GERENTE, SUPERVISOR ou ADMIN. "
-    "A filial de acesso aceita uma loja ou várias. A senha é gravada só como hash."
-)
+# st.caption(
+#     "Quem entra no sistema. O tipo é GERENTE, SUPERVISOR ou ADMIN. "
+#     "A filial de acesso aceita uma loja ou várias. A senha é gravada só como hash."
+# )
 
 aviso = st.session_state.pop("usuarios_aviso", None)
 

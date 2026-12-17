@@ -27,10 +27,10 @@ def _rotulo_cargo(cargo_id):
 
 parametros = painel_loja(mensal=True, equipe=False, mostrar_regras=False)
 
-st.caption(
-    "Escalas já gravadas. O código começa com o dia da gravação, "
-    "no formato ddmmaaaa, seguido de oito dígitos."
-)
+# st.caption(
+#     "Escalas já gravadas. O código começa com o dia da gravação, "
+#     "no formato ddmmaaaa, seguido de oito dígitos."
+# )
 
 with st.container(border=True):
     coluna_codigo, coluna_filial, coluna_ano, coluna_mes, coluna_cargo = st.columns(5)
