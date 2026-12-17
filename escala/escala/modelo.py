@@ -345,7 +345,7 @@ TABELA_DOMINGO = {
     'A': None,
     'B': ('05:50', '22:10'), 'C': ('05:50', '23:10'), 'D': ('06:50', '19:10'),
     'E': ('06:50', '20:10'), 'F': ('06:50', '22:10'), 'G': ('06:50', '23:10'),
-    'H': ('07:50', '14:10'), 'I': ('07:50', '14:10'), 'J': ('07:50', '16:10'),
+    'H': ('07:50', '14:10'), 'I': ('06:50', '21:10'), 'J': ('07:50', '16:10'),
     'K': ('07:50', '16:30'), 'L': ('07:50', '20:10'), 'M': ('07:50', '19:10'),
     'N': ('06:50', '16:10'), 'O': ('06:50', '14:10')
 }
@@ -1050,6 +1050,50 @@ def _fds_no_passado(passado, sabado, domingo, domingo_aberto):
     return _celula_folga(sabado_valor) and _celula_folga(domingo_valor)
 
 
+def lacunas_necessarias(
+    datas,
+    turnos_por_data,
+    horarios_loja,
+    feriados_mes,
+    domingo_aberto,
+    min_simultaneos,
+    min_fechamento,
+    min_simultaneos_domingo,
+    min_fechamento_domingo,
+    simultaneos,
+    simultaneos_domingo,
+    regras,
+    minimo_pico,
+    qtd,
+):
+    # Vale para qualquer cargo: a conta usa os pisos que a chamada trouxe.
+    demanda = 0
+    for dia in datas:
+        turnos = turnos_por_data[dia]
+        if not turnos or horarios_loja[DIAS_SEMANA[dia.weekday()]] is None:
+            continue
+        nome = DIAS_SEMANA[dia.weekday()]
+        feriado = bool(regras["feriado"] and dia in feriados_mes)
+        abertura, fechamento = pisos_do_dia(
+            nome,
+            feriado,
+            domingo_aberto,
+            min_simultaneos,
+            min_fechamento,
+            min_simultaneos_domingo,
+            min_fechamento_domingo,
+        )
+        precisa = abertura if len(turnos) == 1 else abertura + fechamento
+        alvo = alvo_do_meio(
+            nome, feriado, domingo_aberto, simultaneos, simultaneos_domingo
+        )
+        demanda = max(demanda, precisa, int(alvo or 0))
+    if regras["dia_pico"]:
+        demanda = max(demanda, 2 * minimo_pico)
+    precisa_gente = (demanda * 7 + 4) // 5 + 3
+    return max(0, precisa_gente - int(qtd))
+
+
 def gerar_escala_mensal(
     id_loja,
     classificacao,
@@ -1122,6 +1166,48 @@ def gerar_escala_mensal(
         dia: turnos_do_horario(horarios_loja[DIAS_SEMANA[dia.weekday()]], regras, jornada_min)
         for dia in datas
     }
+    if int(lacunas_extra) == 0:
+        falta = lacunas_necessarias(
+            datas,
+            turnos_por_data,
+            horarios_loja,
+            feriados_mes,
+            domingo_aberto,
+            min_simultaneos,
+            min_fechamento,
+            min_simultaneos_domingo,
+            min_fechamento_domingo,
+            simultaneos,
+            simultaneos_domingo,
+            regras,
+            minimo_pico,
+            qtd_balconistas,
+        )
+        if falta > 0:
+            return gerar_escala_mensal(
+                id_loja,
+                classificacao,
+                qtd_balconistas,
+                min_simultaneos,
+                min_simultaneos_domingo,
+                dia_pico,
+                turno_pico,
+                ano,
+                mes,
+                travar,
+                regras,
+                min_fechamento,
+                min_fechamento_domingo,
+                simultaneos,
+                simultaneos_domingo,
+                jornada_min,
+                qtd_domingo,
+                rotulo_equipe,
+                continuidade,
+                min(16, falta),
+                turnos_pessoas,
+                generos,
+            )
 
     # Lacuna é gente que falta. Entra só quando a equipe real não fecha.
     # Ociosa não trabalha. Ativa segue as mesmas regras duras da equipe.
@@ -1771,27 +1857,22 @@ def gerar_escala_mensal(
 
     def pool_de_lacunas():
         # Gente a mais para a cobertura diária caber na 5x2, com folga para as 11 h.
-        demanda = 0
-        for dia in datas:
-            turnos = turnos_por_data[dia]
-            if not turnos or horarios_loja[DIAS_SEMANA[dia.weekday()]] is None:
-                continue
-            abertura, fechamento = pisos(dia)
-            precisa = abertura if len(turnos) == 1 else abertura + fechamento
-            nome = DIAS_SEMANA[dia.weekday()]
-            alvo = alvo_do_meio(
-                nome,
-                bool(regras["feriado"] and dia in feriados_mes),
-                domingo_aberto,
-                simultaneos,
-                simultaneos_domingo,
-            )
-            demanda = max(demanda, precisa, int(alvo or 0))
-        if regras["dia_pico"]:
-            demanda = max(demanda, 2 * minimo_pico)
-        # 5x2 cobre 5 dias em 7. A folga a mais segura as 11 h e o par de folgas.
-        precisa_gente = (demanda * 7 + 4) // 5 + 3
-        falta = max(0, precisa_gente - qtd_balconistas)
+        falta = lacunas_necessarias(
+            datas,
+            turnos_por_data,
+            horarios_loja,
+            feriados_mes,
+            domingo_aberto,
+            min_simultaneos,
+            min_fechamento,
+            min_simultaneos_domingo,
+            min_fechamento_domingo,
+            simultaneos,
+            simultaneos_domingo,
+            regras,
+            minimo_pico,
+            qtd_balconistas,
+        )
         return min(16, max(falta, 4))
 
     solver = cp_model.CpSolver()
@@ -1813,10 +1894,6 @@ def gerar_escala_mensal(
     else:
         model.Minimize(sum(termos) if termos else 0)
         status = solver.Solve(model)
-    if status == cp_model.UNKNOWN:
-        raise ValueError(
-            "O mês não fechou no tempo limite. Gere de novo ou reduza a equipe."
-        )
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         if not lacunas_extra:
             return gerar_escala_mensal(
@@ -1842,6 +1919,10 @@ def gerar_escala_mensal(
                 pool_de_lacunas(),
                 turnos_pessoas,
                 generos,
+            )
+        if status == cp_model.UNKNOWN:
+            raise ValueError(
+                "O mês não fechou no tempo limite. Gere de novo ou reduza a equipe."
             )
         complemento = ""
         if antes:

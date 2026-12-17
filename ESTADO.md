@@ -2,7 +2,7 @@
 
 Leia este arquivo antes de alterar o código. Ele descreve o que o sistema faz hoje, onde cada regra mora e o que ainda não existe. Ao terminar uma mudança, atualize este arquivo no mesmo trabalho.
 
-Atualizado em 16/12/2026.
+Atualizado em 17/12/2026.
 
 ## Onde cada versão fica
 
@@ -65,7 +65,7 @@ O app está em `escala/escala/`. O PM2 e o Nginx ficam na pasta `escala/`.
 | `app_pages/referencia.py` | Curva de vendas: um gráfico de dias úteis e outro de fim de semana. |
 | `banco.py` | MySQL da escala gravada, banco `escala` na VPS. Sem Streamlit. Na máquina local abre túnel SSH. Na própria VPS, se a porta 3306 responde, liga direto. |
 | `grade.py` | Tabela HTML do mês, na geração e no histórico. Todo turno na cor do T1. DSR em verde, FER no laranja `#D0261E` e FB no amarelo `#FFF0DB`. A última linha, Trabalhando, conta quem não está em uma dessas ausências no dia, inclusive lacuna. |
-| `planilha.py` | Excel da escala: capa e grade. Sem Streamlit. |
+| `planilha.py` | Excel da escala: capa e grade colorida, pronta para imprimir em paisagem. Sem Streamlit. |
 | `datalake.py` | Lê o `DATALAKE_PROVISORIO` e calcula dia de pico, hora de pico e turno de pico. Sem Streamlit. |
 | `painel.py` | Sidebar compartilhada: logo da Droga Clara no topo, filial, mínimos, pico, feriados do mês, legendas. No mês também pede ano e mês. |
 | `feriados.py` | Feriados nacionais e de Belo Horizonte. Sem Streamlit. |
@@ -95,7 +95,7 @@ Exemplo real, loja 12, `ADJ`:
 - D: sábado, 06:50–19:10
 - J: domingo, 07:50–16:10
 
-Além das letras que já existiam, segunda a sexta tem `K` 05:20–21:10 e `L` 06:50–20:40. Sábado tem `I` 05:20–19:10 e `J` 06:50–18:40. Domingo `I` é 07:50–14:10, e também existem `M` 07:50–19:10, `N` 06:50–16:10 e `O` 06:50–14:10.
+Além das letras que já existiam, segunda a sexta tem `K` 05:20–21:10 e `L` 06:50–20:40. Sábado tem `I` 05:20–19:10 e `J` 06:50–18:40. Domingo `I` é 06:50–21:10, e também existem `M` 07:50–19:10, `N` 06:50–16:10 e `O` 06:50–14:10.
 
 O mapa de filial fica em `painel.py` (`ID_LOJA_CLASS`). A filial 9 está no mapa, com `IGL`. Faltam os ids 10 e 20. A classificação ainda é manual.
 
@@ -137,7 +137,7 @@ Cada gravação tem um código `ddmmaaaa-` mais 8 dígitos. A data é a da grava
 
 Há uma escala vigente por filial, cargo e mês. Salvar de novo a mesma loja, o mesmo cargo e o mesmo mês apaga a anterior e fica com a nova, com código novo. Cargo diferente na mesma loja e no mesmo mês convive. Balconista também substitui gravação antiga que ainda não tinha a coluna de cargo.
 
-O Histórico filtra por código, filial, ano, mês, cargo e data de gravação, e reabre a mesma grade. Na geração, a coluna começa como Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1, Operador 1, Faxineira 1 ou Repositor 1 e aceita o nome da pessoa. Gerar, Salvar e Exportar ficam na mesma barra, na aba do cargo. O Excel tem a capa com a filial, o cargo e a competência, e a aba da grade. O histórico também exporta a escala aberta.
+O Histórico filtra por código, filial, ano, mês, cargo e data de gravação, e reabre a mesma grade. Na geração, a coluna começa como Balconista 1, Fiscal 1, Líder 1, Farmacêutico 1, Operador 1, Faxineira 1 ou Repositor 1 e aceita o nome da pessoa. Gerar, Salvar e Exportar ficam na mesma barra, na aba do cargo. O Excel tem a capa com a filial, o cargo e a competência, e a aba da grade com as cores da grade colorida: turno azul, DSR verde, FER laranja, FB amarelo, e o cabeçalho no tom do sábado, do domingo, do feriado ou do 5º útil. A aba cabe numa folha paisagem, para imprimir e colar na loja. O histórico exporta a mesma planilha.
 
 ## Regras da escala semanal
 
@@ -204,7 +204,7 @@ O peso do turno repetido na semana ficou em 20 para a fila da manhã conseguir s
 
 O solver mensal tem limite de 30 segundos. Se estourar, a tela pede para gerar de novo.
 
-Se a equipe não fecha as regras duras ou o simultâneo pedido, a geração não mostra erro. A grade da equipe sai inteira e ganha linhas Lacuna: pessoas que faltam, cada uma sob as mesmas regras duras. O solver usa o menor número dessas linhas que ainda fecha abertura, fechamento e o meio do expediente. O teto de disponíveis no domingo não conta a lacuna, porque ela está fora da equipe. A tela avisa quantas entraram, e a grade colorida marca o nome em rosa. Se nem com gente a mais o mês fecha, o erro continua. Em geral é a continuidade do mês anterior.
+Se a equipe não fecha as regras duras ou o simultâneo pedido, a geração não mostra erro. Isso vale para os sete cargos. A grade da equipe sai inteira e ganha linhas Lacuna: pessoas que faltam, cada uma sob as mesmas regras duras. O solver usa o menor número dessas linhas que ainda fecha abertura, fechamento e o meio do expediente. O teto de disponíveis no domingo não conta a lacuna, porque ela está fora da equipe. A tela avisa quantas entraram, e a grade colorida marca o nome em rosa. Se nem com gente a mais o mês fecha, o erro continua. Em geral é a continuidade do mês anterior.
 
 A geração continua a escala salva do mês anterior da mesma filial e do mesmo cargo. O vínculo é o nome, até existir o cadastro de colaborador. Nome igual, ignorando maiúscula e espaço sobrando, é a mesma pessoa. Nome novo começa do zero. Sem escala salva no mês anterior, o mês gera como antes.
 
@@ -260,7 +260,7 @@ Balconistas continuam com dia de pico, encolher o pico e revezar fim de semana. 
 
 A barra lateral da escala mensal não mostra as regras gerais. Elas continuam no solver, no padrão: feriado com folga extra desmarcado, em qualquer cargo e filial, e as outras regras gerais ligadas. As regras do cargo também não aparecem na aba. O estado delas permanece: dia de pico mais cheio desmarcado, e as outras do cargo ligadas. Se a sessão já guardou outra marcação, essa marcação continua. A abertura, o fechamento, o simultâneo e os disponíveis não são flag: são os números da aba. A célula da grade continua com um turno só: essa trava não desliga, porque a coluna só guarda um valor.
 
-A grade gerada é um editor. Cada dia aberto oferece os turnos daquele expediente, DSR, FER e FB. DSR é o descanso que o solver grava. FER é férias e FB é folga banco de horas: as duas só entram pela edição. As três contam como dia sem trabalho na validação e na linha Trabalhando. Domingo de loja fechada sai em DSR na geração. A célula continua editável e aceita T1 a T9, DSR, FER e FB, para quem trabalha mesmo com a loja fechada. Escala antiga com F aparece como DSR. O nome gravado é o da tabela de cima.
+A grade gerada é um editor. Cada dia aberto oferece os turnos daquele expediente, DSR, FER e FB. A lista segue a filial que está na tela, a mesma da legenda de horários. No domingo em que a loja abre, entram todos os turnos daquele domingo, não só o T1. DSR é o descanso que o solver grava. FER é férias e FB é folga banco de horas: as duas só entram pela edição. As três contam como dia sem trabalho na validação e na linha Trabalhando. Domingo de loja fechada sai em DSR na geração. A célula continua editável e aceita T1 a T9, DSR, FER e FB, para quem trabalha mesmo com a loja fechada. A primeira coluna é Excluir. O botão Excluir marcados tira a pessoa ou a lacuna da grade antes de salvar. Escala antiga com F aparece como DSR. O nome gravado é o da tabela de cima.
 
 O botão Validar confere a grade que está na tela com as regras que continuam valendo, no estado em que estão. Regra dura quebrada aparece em erro. Dia abaixo do simultâneo também aparece em erro. Preferência fora do combinado aparece em aviso. Salvar grava mesmo assim. Gerar, Validar, Salvar e Exportar ficam na mesma barra.
 

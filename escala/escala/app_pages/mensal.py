@@ -232,17 +232,35 @@ def _com_nomes(grade, nomes):
 
 
 def _colunas_dia(grade):
-    return [coluna for coluna in grade.columns if coluna != "Balconista"]
+    return [coluna for coluna in grade.columns if coluna not in ("Balconista", "Excluir")]
 
 
-def _aplicar_edicao(gerada, editado):
-    base = gerada["grade"]
+def _aplicar_edicao(gerada, editado, excluir=False):
+    base = gerada["grade"].reset_index(drop=True)
+    editado = editado.reset_index(drop=True)
+    if len(editado) != len(base):
+        return "igual"
+    if "Balconista" in editado.columns:
+        base["Balconista"] = [str(valor).strip() for valor in editado["Balconista"]]
     for coluna in _colunas_dia(base):
         if coluna not in editado.columns:
             continue
         base[coluna] = [str(valor).strip() for valor in editado[coluna]]
-    gerada["grade"] = base
-    return base
+    if not excluir or "Excluir" not in editado.columns:
+        gerada["grade"] = base
+        return "editou"
+    marcados = [bool(valor) for valor in editado["Excluir"]]
+    if not any(marcados):
+        gerada["grade"] = base
+        return "nada"
+    if all(marcados):
+        gerada["grade"] = base
+        return "todos"
+    gerada["grade"] = base.loc[[not item for item in marcados]].reset_index(drop=True)
+    gerada["codigo"] = None
+    gerada["grade_salva"] = None
+    gerada["nomes_salvos"] = None
+    return "tirou"
 
 
 def _turnos_iguais(grade, salva):
@@ -277,7 +295,10 @@ def _rotulo_coluna(dia, quinto, feriados):
     return f"{dia.day} {marca}"
 
 
-def _config_grade(grade, foto, regras, cargo):
+def _config_grade(grade, foto, regras, cargo, classificacao=None, jornada_min=None):
+    classificacao = classificacao or foto["classificacao"]
+    if jornada_min is None:
+        jornada_min = foto["jornada_min"]
     quinto = quinto_dia_util(foto["ano"], foto["mes"])
     feriados = dict(feriados_no_mes(foto["ano"], foto["mes"]))
     config = {
@@ -285,7 +306,7 @@ def _config_grade(grade, foto, regras, cargo):
     }
     for coluna in _colunas_dia(grade):
         dia = date(foto["ano"], foto["mes"], int(coluna))
-        detalhe = detalhe_do_dia(foto["classificacao"], dia, regras, foto["jornada_min"])
+        detalhe = detalhe_do_dia(classificacao, dia, regras, jornada_min)
         linhas = []
         if detalhe["horario"] is None:
             linhas.append(f"{detalhe['nome']}: loja fechada. A geração deixa {DSR}.")
@@ -656,15 +677,43 @@ if gerada:
                 "Os parâmetros mudaram depois da geração. "
                 "A grade usa a filial, a equipe e a competência de quando ela foi gerada."
             )
+        grade_editor = grade_tela.copy()
+        grade_editor.insert(0, "Excluir", False)
+        config_grade = _config_grade(
+            grade_editor,
+            foto,
+            gerada.get("regras"),
+            cargo,
+            loja["classificacao"],
+            foto_atual["jornada_min"],
+        )
+        config_grade["Excluir"] = st.column_config.CheckboxColumn(
+            "Excluir",
+            help="Marque a pessoa ou a lacuna e use o botão para tirá-la antes de salvar.",
+            default=False,
+        )
         editado = st.data_editor(
-            grade_tela,
+            grade_editor,
             num_rows="fixed",
             hide_index=True,
             width="stretch",
             key=f"grade_mensal_{cargo['id']}_{gerada.get('versao', 0)}",
-            column_config=_config_grade(grade_tela, foto, gerada.get("regras"), cargo),
+            column_config=config_grade,
         )
-        _aplicar_edicao(gerada, editado)
+        excluir = st.button(
+            "Excluir marcados",
+            icon=":material/person_remove:",
+            key=f"excluir_mensal_{cargo['id']}",
+        )
+        estado_edicao = _aplicar_edicao(gerada, editado, excluir)
+        if excluir and estado_edicao == "tirou":
+            gerada["versao"] = int(gerada.get("versao", 0)) + 1
+            st.session_state[chave_gerada] = gerada
+            st.rerun()
+        elif excluir and estado_edicao == "nada":
+            st.warning("Marque Excluir na pessoa ou na lacuna que sai da grade.")
+        elif excluir and estado_edicao == "todos":
+            st.warning("A grade precisa ficar com pelo menos uma linha.")
         st.session_state[chave_gerada] = gerada
         grade_tela = _com_nomes(gerada["grade"], nomes)
         st.caption("Pessoas trabalhando em cada dia. Lacuna entra na conta.")
@@ -776,7 +825,7 @@ if validar and gerada and grade_tela is not None:
         "assinatura": _assinatura(gerada["grade"]),
         "resultado": diagnosticar_escala(
             grade_tela,
-            foto["classificacao"],
+            loja["classificacao"],
             foto["min_simultaneos"],
             foto["min_simultaneos_domingo"],
             foto["dia_pico"],
@@ -807,7 +856,7 @@ if salvar and gerada and grade_tela is not None:
         "assinatura": _assinatura(gerada["grade"]),
         "resultado": diagnosticar_escala(
             grade_tela,
-            foto["classificacao"],
+            loja["classificacao"],
             foto["min_simultaneos"],
             foto["min_simultaneos_domingo"],
             foto["dia_pico"],

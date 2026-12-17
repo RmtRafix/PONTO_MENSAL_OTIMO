@@ -19,12 +19,12 @@ from modelo import (
 
 
 ID_LOJA_CLASS = {
-    1: 'HDH', 2: 'GDA', 3: 'BAB', 4: 'IGF', 5: 'HEN', 6: 'JHG', 7: 'IGF',
+    1: 'HEH', 2: 'GDA', 3: 'BAB', 4: 'IGF', 5: 'HEN', 6: 'JHG', 7: 'IGF',
     8: 'IGJ', 9: 'IGL', 11: 'BFL', 12: 'ADJ', 13: 'HDA', 14: 'HDA', 15: 'HDA',
     16: 'HFH', 17: 'HFA', 18: 'IGF', 19: 'CBC', 21: 'DFA', 22: 'GDA', 23: 'HDH',
     24: 'HDA', 25: 'IGF', 26: 'DDA', 27: 'IFE', 28: 'HDA', 29: 'IGF', 30: 'HEA',
-    31: 'IGD', 32: 'HFM', 33: 'KDA', 34: 'IGE', 35: 'HDH', 36: 'IGE', 37: 'HEM',
-    38: 'IGF', 39: 'DDA', 40: 'IGF', 41: 'HFE', 42: 'DDO', 43: 'HEH', 44: 'LJA',
+    31: 'IGD', 32: 'HFM', 33: 'KDA', 34: 'IGL', 35: 'HDH', 36: 'IGE', 37: 'HEM',
+    38: 'IGI', 39: 'DDA', 40: 'IGF', 41: 'HFE', 42: 'DDO', 43: 'HEH', 44: 'LJA',
 }
 
 MESES = [
