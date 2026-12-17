@@ -31,12 +31,15 @@ from modelo import (
     codigo_turno_pessoa,
     jornada_do_cargo,
     mes_anterior,
+    minutos_da_jornada,
+    opcoes_turno_funcoes,
     opcoes_turno_pessoa,
     quinto_dia_util,
     padrao_da_regra,
     regras_aplicaveis,
     regras_extras,
     resumo_horas,
+    resumo_lideranca,
     rotulo_genero,
     texto_presenca,
 )
@@ -51,7 +54,8 @@ OPCOES_TRAVA = {
 
 
 def _foto(loja, cargo, numeros):
-    return {
+    jornada = jornada_do_cargo(cargo)
+    foto = {
         "id_loja": loja["id_loja"],
         "classificacao": loja["classificacao"],
         "qtd_balconistas": numeros["qtd"],
@@ -70,9 +74,23 @@ def _foto(loja, cargo, numeros):
         "cargo": cargo["id"],
         "cargo_rotulo": cargo["rotulo"],
         "horas_trabalho": cargo["horas_trabalho"],
-        "jornada_min": jornada_do_cargo(cargo),
-        "presenca": texto_presenca(jornada_do_cargo(cargo)),
+        "jornada_min": jornada,
+        "presenca": texto_presenca(jornada),
     }
+    if cargo.get("funcoes") and numeros.get("funcoes"):
+        foto["funcoes_qtd"] = tuple(
+            (funcao["id"], int(numeros["funcoes"][funcao["id"]]))
+            for funcao in cargo["funcoes"]
+        )
+        foto["so_dias_uteis"] = True
+        foto["horas_trabalho"] = "42 h gerente, líder e subgerente; 40 h farmacêutico"
+        foto["presenca"] = "9h24 e 9h"
+        foto["jornadas_pessoas"] = tuple(
+            minutos_da_jornada(funcao["horas_trabalho"])
+            for funcao in cargo["funcoes"]
+            for _ in range(int(numeros["funcoes"][funcao["id"]]))
+        )
+    return foto
 
 
 def _diferente(foto, outra):
@@ -199,6 +217,219 @@ def _nomes_editados(cargo, qtd, opcoes_turno=None):
     return nomes, turnos, generos
 
 
+def _texto_nome_funcao(funcao, valor, indice):
+    if valor is None or (isinstance(valor, float) and pd.isna(valor)):
+        return f"{funcao['pessoa']} {indice}"
+    texto = str(valor).strip()
+    return texto or f"{funcao['pessoa']} {indice}"
+
+
+def _equipe_funcao(cargo, funcao, qtd, validos):
+    chave = f"equipe_{cargo['id']}_{funcao['id']}"
+    guardado = st.session_state.get(chave)
+    guardado = guardado if isinstance(guardado, dict) else {}
+    nomes = list(guardado.get("nomes") or [])
+    generos = list(guardado.get("generos") or [])
+    turnos = list(guardado.get("turnos") or [])
+    while len(nomes) < qtd:
+        nomes.append(f"{funcao['pessoa']} {len(nomes) + 1}")
+    while len(generos) < qtd:
+        generos.append(GENERO_MASCULINO)
+    while len(turnos) < qtd:
+        turnos.append(TURNO_VARIAVEL)
+    nomes = [_texto_nome_funcao(funcao, valor, indice) for indice, valor in enumerate(nomes[:qtd], 1)]
+    generos = [codigo_genero(valor) for valor in generos[:qtd]]
+    turnos = [codigo_turno_pessoa(valor, validos) for valor in turnos[:qtd]]
+    return nomes, generos, turnos
+
+
+def _persistir_funcao(cargo, funcao, nomes, generos, turnos):
+    chave = f"equipe_{cargo['id']}_{funcao['id']}"
+    guardado = st.session_state.get(chave)
+    guardado = guardado if isinstance(guardado, dict) else {}
+    nomes_full = list(guardado.get("nomes") or [])
+    generos_full = list(guardado.get("generos") or [])
+    turnos_full = list(guardado.get("turnos") or [])
+    qtd = len(nomes)
+    if len(nomes_full) < qtd:
+        nomes_full.extend([""] * (qtd - len(nomes_full)))
+    if len(generos_full) < qtd:
+        generos_full.extend([GENERO_MASCULINO] * (qtd - len(generos_full)))
+    if len(turnos_full) < qtd:
+        turnos_full.extend([TURNO_VARIAVEL] * (qtd - len(turnos_full)))
+    nomes_full[:qtd] = nomes
+    generos_full[:qtd] = generos
+    turnos_full[:qtd] = turnos
+    st.session_state[chave] = {
+        "nomes": nomes_full,
+        "generos": generos_full,
+        "turnos": turnos_full,
+    }
+
+
+def _nomes_funcoes(cargo, quantidades, opcoes_turno):
+    faixas = {TURNO_VARIAVEL, TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_FECHAMENTO}
+    validos = {codigo for codigo, _rotulo in opcoes_turno if codigo not in faixas}
+    blocos = []
+    for funcao in cargo["funcoes"]:
+        qtd = int(quantidades[funcao["id"]])
+        if qtd <= 0:
+            continue
+        nomes, generos, turnos = _equipe_funcao(cargo, funcao, qtd, validos)
+        blocos.append((funcao, nomes, generos, turnos))
+    if not blocos:
+        st.caption("Informe pelo menos uma pessoa para montar a equipe.")
+        return [], None, []
+    rotulo_por_codigo = dict(opcoes_turno)
+    quadro = pd.DataFrame({
+        "Função": [funcao["pessoa"] for funcao, nomes, _, _ in blocos for _ in nomes],
+        "Nome": [nome for _, nomes, _, _ in blocos for nome in nomes],
+        "Gênero": [rotulo_genero(valor) for _, _, generos, _ in blocos for valor in generos],
+        "Turno": [
+            rotulo_por_codigo.get(codigo, TURNO_VARIAVEL)
+            for _, _, _, turnos in blocos
+            for codigo in turnos
+        ],
+    })
+    contagem = "-".join(str(int(quantidades[funcao["id"]])) for funcao in cargo["funcoes"])
+    editado = st.data_editor(
+        quadro,
+        num_rows="fixed",
+        hide_index=True,
+        width="stretch",
+        key=f"editor_funcoes_{cargo['id']}_{contagem}_{'-'.join(sorted(validos))}",
+        column_config={
+            "Função": st.column_config.TextColumn("Função", disabled=True),
+            "Nome": st.column_config.TextColumn(
+                "Nome",
+                help="Troque pelo nome da pessoa. O padrão é a função e o número.",
+                required=True,
+            ),
+            "Gênero": _coluna_genero(),
+            "Turno": st.column_config.SelectboxColumn(
+                "Turno",
+                help=(
+                    "A sigla vale de segunda a sexta. Sábado e domingo ficam em DSR. "
+                    "O horário de cada função está na legenda. "
+                    "Um turno deixa a pessoa nele o mês inteiro. "
+                    "Variável usa o turno mais cedo e repete no mês. "
+                    "Variável abertura fica nos três primeiros. "
+                    "Variável fechamento, nos dois últimos."
+                ),
+                options=[rotulo for _codigo, rotulo in opcoes_turno],
+                required=True,
+            ),
+        },
+    )
+    nomes_saida = []
+    generos_saida = []
+    turnos_saida = []
+    cursor = 0
+    for funcao, _nomes, _generos, _turnos in blocos:
+        qtd = len(_nomes)
+        fatia = editado.iloc[cursor:cursor + qtd]
+        cursor += qtd
+        nomes = [
+            _texto_nome_funcao(funcao, valor, indice)
+            for indice, valor in enumerate(fatia["Nome"], 1)
+        ]
+        generos = [codigo_genero(valor) for valor in fatia["Gênero"]]
+        turnos = [codigo_turno_pessoa(valor, validos) for valor in fatia["Turno"]]
+        _persistir_funcao(cargo, funcao, nomes, generos, turnos)
+        nomes_saida.extend(nomes)
+        generos_saida.extend(generos)
+        turnos_saida.extend(turnos)
+    return nomes_saida, turnos_saida, generos_saida
+
+
+def _gerar_por_jornada(loja, cargo, numeros, regras, nomes, turnos, generos, por_nome):
+    funcoes = []
+    for funcao in cargo["funcoes"]:
+        funcoes.extend([funcao] * int(numeros["funcoes"][funcao["id"]]))
+    if len(funcoes) != len(nomes):
+        raise ValueError("A equipe da aba não fecha com os nomes.")
+    grupos = {}
+    for indice, funcao in enumerate(funcoes):
+        grupos.setdefault(funcao["horas_trabalho"], []).append(indice)
+    por_indice = {}
+    lacunas = []
+    colunas = None
+    for horas, indices in grupos.items():
+        nomes_grupo = [nomes[indice] for indice in indices]
+        turnos_grupo = [turnos[indice] for indice in indices] if turnos is not None else None
+        generos_grupo = [generos[indice] for indice in indices]
+        por_grupo = {nome: por_nome[nome] for nome in nomes_grupo if nome in por_nome}
+        df = gerar_escala_mensal(
+            loja["id_loja"],
+            loja["classificacao"],
+            len(indices),
+            0,
+            0,
+            loja["dia_pico"],
+            loja["turno_pico"],
+            loja["ano"],
+            loja["mes"],
+            numeros["travar"],
+            regras,
+            0,
+            0,
+            0,
+            0,
+            jornada_min=minutos_da_jornada(horas),
+            qtd_domingo=None,
+            rotulo_equipe=cargo["rotulo"].lower(),
+            continuidade=continuidade_por_id(por_grupo, nomes_grupo),
+            turnos_pessoas=turnos_grupo,
+            generos=generos_grupo,
+            so_dias_uteis=True,
+        )
+        if colunas is None:
+            colunas = list(df.columns)
+        reais = []
+        for _, serie in df.iterrows():
+            if _eh_linha_lacuna(serie["Balconista"]):
+                lacunas.append(serie)
+            else:
+                reais.append(serie)
+        if len(reais) != len(indices):
+            raise ValueError("A geração não devolveu uma linha para cada pessoa.")
+        for indice, serie in zip(indices, reais):
+            por_indice[indice] = serie
+    linhas = [
+        {coluna: por_indice[indice][coluna] for coluna in colunas}
+        for indice in range(len(nomes))
+    ]
+    for serie in lacunas:
+        linhas.append({coluna: serie[coluna] for coluna in colunas})
+    return pd.DataFrame(linhas)
+
+
+def _turnos_fora_da_funcao(loja, cargo, numeros, turnos):
+    if not turnos:
+        return ""
+    faixa = decodificar_classificacao(loja["classificacao"])["Segunda"]
+    problemas = []
+    cursor = 0
+    for funcao in cargo["funcoes"]:
+        qtd = int(numeros["funcoes"][funcao["id"]])
+        jornada = minutos_da_jornada(funcao["horas_trabalho"])
+        existentes = set(calcular_horarios_turnos(faixa[0], faixa[1], jornada))
+        presenca = texto_presenca(jornada)
+        for indice in range(qtd):
+            codigo = turnos[cursor + indice]
+            if codigo in (TURNO_VARIAVEL, TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_FECHAMENTO):
+                continue
+            if codigo not in existentes:
+                problemas.append(
+                    f"{funcao['pessoa']} {indice + 1} marcou {codigo}, "
+                    f"que não existe na presença de {presenca}."
+                )
+        cursor += qtd
+    if not problemas:
+        return ""
+    return " ".join(problemas)
+
+
 def _eh_linha_lacuna(valor):
     return str(valor).strip().lower().startswith("lacuna")
 
@@ -295,7 +526,24 @@ def _rotulo_coluna(dia, quinto, feriados):
     return f"{dia.day} {marca}"
 
 
-def _config_grade(grade, foto, regras, cargo, classificacao=None, jornada_min=None):
+def _blocos_funcoes(classificacao, dia, regras, funcoes):
+    blocos = []
+    horas_vistas = set()
+    for funcao in funcoes:
+        horas = funcao["horas_trabalho"]
+        if horas in horas_vistas:
+            continue
+        horas_vistas.add(horas)
+        pessoas = [item["pessoa"] for item in funcoes if item["horas_trabalho"] == horas]
+        blocos.append((
+            horas,
+            pessoas,
+            detalhe_do_dia(classificacao, dia, regras, minutos_da_jornada(horas)),
+        ))
+    return blocos
+
+
+def _config_grade(grade, foto, regras, cargo, classificacao=None, jornada_min=None, funcoes=None):
     classificacao = classificacao or foto["classificacao"]
     if jornada_min is None:
         jornada_min = foto["jornada_min"]
@@ -306,6 +554,9 @@ def _config_grade(grade, foto, regras, cargo, classificacao=None, jornada_min=No
     }
     for coluna in _colunas_dia(grade):
         dia = date(foto["ano"], foto["mes"], int(coluna))
+        if funcoes:
+            config[coluna] = _coluna_funcoes(dia, quinto, feriados, classificacao, regras, funcoes)
+            continue
         detalhe = detalhe_do_dia(classificacao, dia, regras, jornada_min)
         linhas = []
         if detalhe["horario"] is None:
@@ -331,6 +582,69 @@ def _config_grade(grade, foto, regras, cargo, classificacao=None, jornada_min=No
             help=" · ".join(linhas),
         )
     return config
+
+
+def _coluna_funcoes(dia, quinto, feriados, classificacao, regras, funcoes):
+    blocos = _blocos_funcoes(classificacao, dia, regras, funcoes)
+    opcoes = []
+    linhas = []
+    if dia.weekday() >= 5:
+        linhas.append("Esta equipe trabalha só de segunda a sexta. A geração deixa DSR.")
+    else:
+        linhas.append("Trabalho de segunda a sexta.")
+    for horas, pessoas, detalhe in blocos:
+        if detalhe["horario"] is None:
+            continue
+        linhas.append(
+            f"{', '.join(pessoas)}: presença de {texto_presenca(minutos_da_jornada(horas))}"
+        )
+        for codigo in detalhe["turnos"]:
+            if codigo not in opcoes:
+                opcoes.append(codigo)
+            linhas.append(f"{codigo} · {detalhe['faixas'].get(codigo, codigo)}")
+    if DSR not in opcoes:
+        linhas.append(f"{DSR}: descanso semanal")
+    linhas.append(f"{FERIAS}: férias")
+    linhas.append(f"{FOLGA_BANCO}: folga banco de horas")
+    if dia in feriados:
+        linhas.append(feriados[dia])
+    opcoes.extend([DSR, FERIAS, FOLGA_BANCO])
+    return st.column_config.SelectboxColumn(
+        _rotulo_coluna(dia, quinto, feriados),
+        options=opcoes,
+        required=True,
+        help=" · ".join(linhas),
+    )
+
+
+def _mostrar_legenda_funcoes(classificacao, funcoes):
+    faixa = decodificar_classificacao(classificacao)["Segunda"]
+    blocos = []
+    horas_vistas = set()
+    for funcao in funcoes:
+        if funcao["horas_trabalho"] in horas_vistas:
+            continue
+        horas_vistas.add(funcao["horas_trabalho"])
+        pessoas = [item["pessoa"] for item in funcoes if item["horas_trabalho"] == funcao["horas_trabalho"]]
+        blocos.append((funcao["horas_trabalho"], pessoas))
+    colunas = st.columns(len(blocos) + 1)
+    for coluna, (horas, pessoas) in zip(colunas, blocos):
+        with coluna:
+            jornada = minutos_da_jornada(horas)
+            turnos = calcular_horarios_turnos(faixa[0], faixa[1], jornada)
+            linhas = [
+                f"<div style='font-weight:600;color:#173989'>Segunda a sexta · {texto_presenca(jornada)}</div>",
+                f"<div>{', '.join(pessoas)}</div>",
+            ]
+            for codigo, horario in turnos.items():
+                linhas.append(f"<div><b>{codigo}</b> · {horario}</div>")
+            st.markdown(
+                "<div style='font-size:0.92rem;line-height:1.45'>" + "".join(linhas) + "</div>",
+                unsafe_allow_html=True,
+            )
+    with colunas[-1]:
+        st.markdown("**Sábado e domingo**")
+        st.caption("Folga. A geração deixa DSR.")
 
 
 def _mostrar_legenda(classificacao, jornada_min):
@@ -400,17 +714,36 @@ def _numero(rotulo, opcoes, padrao, chave, ajuda):
 def _controles(cargo, abre_domingo):
     cid = cargo["id"]
     pessoa = cargo["pessoa"]
-    qtd = _numero(
-        f"{cargo['rotulo']} disponíveis",
-        range(1, 21),
-        cargo["padrao_qtd"],
-        f"qtd_{cid}",
-        "Quantas pessoas entram na grade deste cargo.",
-    )
-    abertura = 0
-    fechamento = 0
-    simultaneos = 0
-    campos = []
+    quantidades = None
+    if cargo.get("funcoes"):
+        quantidades = {}
+        colunas = st.columns(len(cargo["funcoes"]))
+        for coluna, funcao in zip(colunas, cargo["funcoes"]):
+            with coluna:
+                quantidades[funcao["id"]] = _numero(
+                    funcao["rotulo"],
+                    range(0, 21),
+                    funcao["padrao_qtd"],
+                    f"qtd_{cid}_{funcao['id']}",
+                    "Pessoas desta função na grade. Trabalham só de segunda a sexta.",
+                )
+        qtd = sum(quantidades.values())
+        abertura = 0
+        fechamento = 0
+        simultaneos = 0
+        campos = []
+    else:
+        qtd = _numero(
+            f"{cargo['rotulo']} disponíveis",
+            range(1, 21),
+            cargo["padrao_qtd"],
+            f"qtd_{cid}",
+            "Quantas pessoas entram na grade deste cargo.",
+        )
+        abertura = 0
+        fechamento = 0
+        simultaneos = 0
+        campos = []
     if cargo["abertura"]:
         campos.append(("abertura", f"{pessoa}s na abertura" if not pessoa.endswith("r") else f"{pessoa}es na abertura", range(0, 21), cargo["padrao_abertura"], "Pessoas no T1. No dia de um turno só, vale este número."))
     if cargo["fechamento"]:
@@ -534,6 +867,11 @@ def _controles(cargo, abre_domingo):
             disabled=True,
             persist_state="session",
             help=(
+                "O turno marcado vale de segunda a sexta. Sábado e domingo ficam em DSR. "
+                "Variável usa o turno mais cedo da faixa e repete no mês. "
+                "Variável abertura fica nos três primeiros. Variável fechamento, nos dois últimos."
+                if cargo.get("so_dias_uteis")
+                else
                 "O turno de cada pessoa fica na tabela. "
                 "Quem tem um turno fica nele o mês inteiro. Variável pode mudar de turno. "
                 "Variável abertura fica nos três primeiros. Variável fechamento, nos dois últimos. "
@@ -544,7 +882,7 @@ def _controles(cargo, abre_domingo):
                 "inclusive sábado e domingo. A opção semanal continua no código."
             ),
         )
-    coluna_horas.caption(resumo_horas(cargo))
+    coluna_horas.caption(resumo_lideranca() if cargo.get("funcoes") else resumo_horas(cargo))
     extras = {}
     for regra in regras_extras(cargo):
         if cargo.get("turno_pessoa") and regra["id"] == "turno_mensal":
@@ -554,6 +892,7 @@ def _controles(cargo, abre_domingo):
         extras[regra["id"]] = bool(st.session_state.get(chave, padrao_da_regra(regra)))
     return {
         "qtd": qtd,
+        "funcoes": quantidades,
         "abertura": abertura,
         "fechamento": fechamento,
         "simultaneos": simultaneos,
@@ -581,6 +920,8 @@ abre_domingo = decodificar_classificacao(loja["classificacao"])["Domingo"] is no
 # )
 
 rotulos = {cargo["id"]: cargo["rotulo"] for cargo in CARGOS}
+if st.session_state.get("cargo_ativo") not in rotulos:
+    st.session_state["cargo_ativo"] = "balconista"
 escolha = st.segmented_control(
     "Cargo",
     list(rotulos),
@@ -602,6 +943,14 @@ coluna_loja.metric("Filial", loja["id_loja"])
 coluna_class.metric("Classificação", loja["classificacao"])
 coluna_comp.metric("Competência", competencia)
 coluna_equipe.metric(cargo["rotulo"], numeros["qtd"])
+if numeros.get("funcoes"):
+    st.caption(
+        " · ".join(
+            f"{funcao['pessoa']}: {numeros['funcoes'][funcao['id']]}"
+            for funcao in cargo["funcoes"]
+        )
+        + ". Trabalham só de segunda a sexta."
+    )
 if cargo["pico"] and loja["dia_pico"]:
     coluna_pico.metric("Pico", f"{loja['dia_pico']} · {loja['turno_pico']}")
 else:
@@ -615,10 +964,15 @@ if cargo["pico"] and not loja["dia_pico"]:
 
 with st.container(border=True):
     st.caption("Horários dos turnos")
-    _mostrar_legenda(loja["classificacao"], foto_atual["jornada_min"])
+    if cargo.get("funcoes"):
+        _mostrar_legenda_funcoes(loja["classificacao"], cargo["funcoes"])
+    else:
+        _mostrar_legenda(loja["classificacao"], foto_atual["jornada_min"])
 
 opcoes_turno = None
-if cargo.get("turno_pessoa"):
+if cargo.get("funcoes"):
+    opcoes_turno = opcoes_turno_funcoes(loja["classificacao"], cargo["funcoes"])
+elif cargo.get("turno_pessoa"):
     opcoes_turno = opcoes_turno_pessoa(loja["classificacao"], foto_atual["jornada_min"])
     # st.caption(
     #     f"Escolha o gênero e o turno de cada {cargo['pessoa'].lower()}. "
@@ -633,7 +987,10 @@ if cargo.get("turno_pessoa"):
     # )
 else:
     st.caption(f"Os nomes começam em {cargo['pessoa']} 1, {cargo['pessoa']} 2… Escreva o nome da pessoa na linha.")
-nomes, turnos, generos = _nomes_editados(cargo, numeros["qtd"], opcoes_turno)
+if cargo.get("funcoes"):
+    nomes, turnos, generos = _nomes_funcoes(cargo, numeros["funcoes"], opcoes_turno)
+else:
+    nomes, turnos, generos = _nomes_editados(cargo, numeros["qtd"], opcoes_turno)
 if turnos is not None:
     foto_atual["turnos_pessoas"] = tuple(turnos)
 foto_atual["generos"] = tuple(generos)
@@ -689,6 +1046,7 @@ if gerada:
             cargo,
             loja["classificacao"],
             foto_atual["jornada_min"],
+            cargo.get("funcoes"),
         )
         config_grade["Excluir"] = st.column_config.CheckboxColumn(
             "Excluir",
@@ -780,32 +1138,41 @@ with caixa_botoes:
 if gerar:
     if cargo["pico"] and not loja["dia_pico"]:
         st.error("**Falha na geração:** o dia de pico dos balconistas não está no datalake.")
+    elif cargo.get("funcoes") and numeros["qtd"] < 1:
+        st.error("**Falha na geração:** informe pelo menos uma pessoa em Liderança e Farma.")
+    elif cargo.get("funcoes") and (fora := _turnos_fora_da_funcao(loja, cargo, numeros, turnos)):
+        st.error(f"**Falha na geração:** {fora}")
     else:
         with st.spinner(f"Montando o mês de {cargo['rotulo'].lower()}..."):
             try:
-                df_mes = gerar_escala_mensal(
-                    loja["id_loja"],
-                    loja["classificacao"],
-                    numeros["qtd"],
-                    numeros["abertura"],
-                    numeros["abertura_domingo"],
-                    loja["dia_pico"],
-                    loja["turno_pico"],
-                    loja["ano"],
-                    loja["mes"],
-                    numeros["travar"],
-                    regras,
-                    numeros["fechamento"],
-                    numeros["fechamento_domingo"],
-                    numeros["simultaneos"],
-                    numeros["simultaneos_domingo"],
-                    jornada_min=foto_atual["jornada_min"],
-                    qtd_domingo=numeros["qtd_domingo"],
-                    rotulo_equipe=cargo["rotulo"].lower(),
-                    continuidade=continuidade,
-                    turnos_pessoas=turnos,
-                    generos=generos,
-                )
+                if cargo.get("funcoes"):
+                    df_mes = _gerar_por_jornada(
+                        loja, cargo, numeros, regras, nomes, turnos, generos, por_nome,
+                    )
+                else:
+                    df_mes = gerar_escala_mensal(
+                        loja["id_loja"],
+                        loja["classificacao"],
+                        numeros["qtd"],
+                        numeros["abertura"],
+                        numeros["abertura_domingo"],
+                        loja["dia_pico"],
+                        loja["turno_pico"],
+                        loja["ano"],
+                        loja["mes"],
+                        numeros["travar"],
+                        regras,
+                        numeros["fechamento"],
+                        numeros["fechamento_domingo"],
+                        numeros["simultaneos"],
+                        numeros["simultaneos_domingo"],
+                        jornada_min=foto_atual["jornada_min"],
+                        qtd_domingo=numeros["qtd_domingo"],
+                        rotulo_equipe=cargo["rotulo"].lower(),
+                        continuidade=continuidade,
+                        turnos_pessoas=turnos,
+                        generos=generos,
+                    )
                 versao = st.session_state.get(f"versao_{cargo['id']}", 0) + 1
                 st.session_state[f"versao_{cargo['id']}"] = versao
                 st.session_state[chave_gerada] = {
@@ -847,6 +1214,8 @@ if validar and gerada and grade_tela is not None:
             continuidade=por_nome,
             turnos_pessoas=turnos,
             generos=generos,
+            so_dias_uteis=bool(foto.get("so_dias_uteis")),
+            jornadas_pessoas=foto.get("jornadas_pessoas"),
         ),
     }
 
@@ -878,6 +1247,8 @@ if salvar and gerada and grade_tela is not None:
             continuidade=por_nome,
             turnos_pessoas=turnos,
             generos=generos,
+            so_dias_uteis=bool(foto.get("so_dias_uteis")),
+            jornadas_pessoas=foto.get("jornadas_pessoas"),
         ),
     }
     codigo, substituiu = salvar_escala(foto, grade_tela)

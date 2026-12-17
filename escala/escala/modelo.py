@@ -236,40 +236,53 @@ CARGOS = (
         "padrao_simultaneos": 1,
     },
     {
-        "id": "lider",
-        "rotulo": "Líder de loja",
-        "pessoa": "Líder",
+        "id": "lideranca",
+        "rotulo": "Liderança e Farma",
+        "pessoa": "Nome",
         "horas_trabalho": 42,
-        "abertura": True,
-        "fechamento": True,
-        "simultaneos": True,
+        "abertura": False,
+        "fechamento": False,
+        "simultaneos": False,
         "domingo": False,
         "pref_inicio": False,
         "pico": False,
         "fim_de_semana": False,
         "turno_pessoa": True,
-        "padrao_qtd": 3,
-        "padrao_abertura": 1,
-        "padrao_fechamento": 1,
-        "padrao_simultaneos": 1,
-    },
-    {
-        "id": "farmaceutico",
-        "rotulo": "Farmacêuticos",
-        "pessoa": "Farmacêutico",
-        "horas_trabalho": 40,
-        "abertura": False,
-        "fechamento": False,
-        "simultaneos": True,
-        "domingo": False,
-        "pref_inicio": True,
-        "pico": False,
-        "fim_de_semana": False,
-        "turno_pessoa": True,
-        "padrao_qtd": 2,
+        "so_dias_uteis": True,
+        "funcoes": (
+            {
+                "id": "gerente",
+                "rotulo": "Gerentes disponíveis",
+                "pessoa": "Gerente",
+                "horas_trabalho": 42,
+                "padrao_qtd": 1,
+            },
+            {
+                "id": "farmaceutico",
+                "rotulo": "Farmacêuticos disponíveis",
+                "pessoa": "Farmacêutico",
+                "horas_trabalho": 40,
+                "padrao_qtd": 1,
+            },
+            {
+                "id": "lider",
+                "rotulo": "Líderes de loja disponíveis",
+                "pessoa": "Líder",
+                "horas_trabalho": 42,
+                "padrao_qtd": 1,
+            },
+            {
+                "id": "subgerente",
+                "rotulo": "Subgerentes disponíveis",
+                "pessoa": "Subgerente",
+                "horas_trabalho": 42,
+                "padrao_qtd": 1,
+            },
+        ),
+        "padrao_qtd": 4,
         "padrao_abertura": 0,
         "padrao_fechamento": 0,
-        "padrao_simultaneos": 1,
+        "padrao_simultaneos": 0,
     },
     {
         "id": "operador",
@@ -327,29 +340,68 @@ CARGOS = (
     },
 )
 
+# Fora das abas. O histórico ainda abre escala gravada com esses cargos.
+CARGOS_HISTORICO = (
+    {
+        "id": "lider",
+        "rotulo": "Líder de loja",
+        "pessoa": "Líder",
+        "horas_trabalho": 42,
+        "abertura": True,
+        "fechamento": True,
+        "simultaneos": True,
+        "domingo": False,
+        "pref_inicio": False,
+        "pico": False,
+        "fim_de_semana": False,
+        "turno_pessoa": True,
+        "padrao_qtd": 3,
+        "padrao_abertura": 1,
+        "padrao_fechamento": 1,
+        "padrao_simultaneos": 1,
+    },
+    {
+        "id": "farmaceutico",
+        "rotulo": "Farmacêuticos",
+        "pessoa": "Farmacêutico",
+        "horas_trabalho": 40,
+        "abertura": False,
+        "fechamento": False,
+        "simultaneos": True,
+        "domingo": False,
+        "pref_inicio": True,
+        "pico": False,
+        "fim_de_semana": False,
+        "turno_pessoa": True,
+        "padrao_qtd": 2,
+        "padrao_abertura": 0,
+        "padrao_fechamento": 0,
+        "padrao_simultaneos": 1,
+    },
+)
+
 TABELA_SEG_SEX = {
-    'A': ('05:50', '21:10'), 'B': ('05:50', '22:10'), 'C': ('05:50', '23:10'),
-    'D': ('06:20', '21:10'), 'E': ('06:20', '22:10'), 'F': ('06:30', '20:10'),
-    'G': ('06:50', '20:10'), 'H': ('06:50', '21:10'), 'I': ('06:50', '22:10'),
-    'J': ('06:50', '23:10'), 'K': ('05:20', '21:10'), 'L': ('06:50', '20:40')
+    'A': ('05:50', '21:14'), 'B': ('05:50', '22:14'), 'C': ('05:50', '23:14'),
+    'D': ('06:20', '21:44'), 'E': ('06:20', '22:44'), 'F': ('06:30', '20:34'),
+    'G': ('06:50', '20:14'), 'H': ('06:50', '21:14'), 'I': ('06:50', '22:14'),
+    'J': ('06:50', '23:14'), 'K': ('05:20', '21:44'), 'L': ('06:50', '20:40')
 }
 
 TABELA_SABADO = {
-    'A': ('05:50', '22:10'), 'B': ('05:50', '23:10'), 'C': ('06:30', '19:10'),
-    'D': ('06:50', '19:10'), 'E': ('06:50', '20:10'), 'F': ('06:50', '21:10'),
-    'G': ('06:50', '22:10'), 'H': ('06:50', '23:10'), 'I': ('05:20', '19:10'),
+    'A': ('05:50', '22:14'), 'B': ('05:50', '23:14'), 'C': ('06:30', '19:34'),
+    'D': ('06:50', '19:14'), 'E': ('06:50', '20:14'), 'F': ('06:50', '21:14'),
+    'G': ('06:50', '22:14'), 'H': ('06:50', '23:14'), 'I': ('05:20', '19:44'),
     'J': ('06:50', '18:40')
 }
 
 TABELA_DOMINGO = {
     'A': None,
-    'B': ('05:50', '22:10'), 'C': ('05:50', '23:10'), 'D': ('06:50', '19:10'),
-    'E': ('06:50', '20:10'), 'F': ('06:50', '22:10'), 'G': ('06:50', '23:10'),
-    'H': ('07:50', '14:10'), 'I': ('06:50', '21:10'), 'J': ('07:50', '16:10'),
-    'K': ('07:50', '16:30'), 'L': ('07:50', '20:10'), 'M': ('07:50', '19:10'),
-    'N': ('06:50', '16:10'), 'O': ('06:50', '14:10')
+    'B': ('05:50', '22:14'), 'C': ('05:50', '23:14'), 'D': ('06:50', '19:14'),
+    'E': ('06:50', '20:14'), 'F': ('06:50', '22:14'), 'G': ('06:50', '23:14'),
+    'H': ('07:50', '14:14'), 'I': ('06:50', '21:14'), 'J': ('07:50', '16:14'),
+    'K': ('07:50', '16:30'), 'L': ('07:50', '20:14'), 'M': ('07:50', '19:14'),
+    'N': ('06:50', '16:14'), 'O': ('06:50', '14:14')
 }
-
 
 def decodificar_classificacao(classificacao):
     c_seg_sex, c_sab, c_dom = classificacao[0], classificacao[1], classificacao[2]
@@ -378,10 +430,18 @@ def normalizar_regras(regras=None):
 
 
 def cargo_por_id(cargo_id):
-    for cargo in CARGOS:
+    for cargo in (*CARGOS, *CARGOS_HISTORICO):
         if cargo["id"] == cargo_id:
             return cargo
     raise KeyError(cargo_id)
+
+
+def resumo_lideranca():
+    return (
+        "Gerente, líder de loja e subgerente têm 42 h de trabalho na semana, presença de 9h24. "
+        "Farmacêutico tem 40 h, presença de 9h. "
+        "Todos trabalham só de segunda a sexta. Sábado e domingo ficam em DSR."
+    )
 
 
 def jornada_do_cargo(cargo):
@@ -873,6 +933,28 @@ def opcoes_turno_pessoa(classificacao, jornada_min=None):
     return opcoes
 
 
+def opcoes_turno_funcoes(classificacao, funcoes):
+    # A sigla é a mesma. O horário de cada função fica na legenda, porque a presença muda.
+    codigos = []
+    vistos = set()
+    for funcao in funcoes:
+        jornada = minutos_da_jornada(funcao["horas_trabalho"])
+        for codigo, _rotulo in opcoes_turno_pessoa(classificacao, jornada):
+            if codigo in (TURNO_VARIAVEL, TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_FECHAMENTO):
+                continue
+            if codigo in vistos:
+                continue
+            vistos.add(codigo)
+            codigos.append(codigo)
+    codigos.sort(key=lambda item: int(item[1:]))
+    return [
+        (TURNO_VARIAVEL, TURNO_VARIAVEL),
+        (TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_ABERTURA),
+        (TURNO_VARIAVEL_FECHAMENTO, TURNO_VARIAVEL_FECHAMENTO),
+        *[(codigo, codigo) for codigo in codigos],
+    ]
+
+
 def _texto_opcao(valor):
     if valor is None or (isinstance(valor, float) and pd.isna(valor)):
         return ""
@@ -1117,6 +1199,7 @@ def gerar_escala_mensal(
     lacunas_extra=0,
     turnos_pessoas=None,
     generos=None,
+    so_dias_uteis=False,
 ):
     if travar not in ("semanal", "mensal"):
         raise ValueError("O travamento da escala é semanal ou mensal.")
@@ -1207,6 +1290,7 @@ def gerar_escala_mensal(
                 min(16, falta),
                 turnos_pessoas,
                 generos,
+                so_dias_uteis,
             )
 
     # Lacuna é gente que falta. Entra só quando a equipe real não fecha.
@@ -1246,6 +1330,19 @@ def gerar_escala_mensal(
             do_dia = vars_pessoa_dia(balconista, dia)
             if do_dia:
                 model.Add(sum(do_dia) <= 1)
+
+    # Segunda a sexta é trabalho. Sábado e domingo é folga, mesmo com a loja aberta.
+    if so_dias_uteis:
+        for dia in datas:
+            alvo = 1 if dia.weekday() < 5 else 0
+            for pessoa in equipe:
+                variaveis = vars_pessoa_dia(pessoa, dia)
+                if not variaveis:
+                    continue
+                if pessoa in lacuna_ativa:
+                    model.Add(sum(variaveis) == alvo).OnlyEnforceIf(lacuna_ativa[pessoa])
+                else:
+                    model.Add(sum(variaveis) == alvo)
 
     def exigir_trabalhos(pessoa, soma, alvo):
         # Exatamente o alvo na semana de sábado a sexta. Loja fechada não tem variável e já é folga.
@@ -1855,6 +1952,37 @@ def gerar_escala_mensal(
         if termo is not None:
             termos.append(termo * -PESO_SIMULTANEO)
 
+    if so_dias_uteis:
+        # Sem cobertura para completar, Variável fica num turno só: o mais cedo da faixa.
+        for indice, pessoa in enumerate(balconistas):
+            codigo = TURNO_VARIAVEL
+            if turnos_pessoas is not None and indice < len(turnos_pessoas):
+                codigo = codigo_turno_pessoa(turnos_pessoas[indice], set(codigos_mes))
+            if codigo not in (TURNO_VARIAVEL, TURNO_VARIAVEL_ABERTURA, TURNO_VARIAVEL_FECHAMENTO):
+                continue
+            usos = []
+            vistos = []
+            for dia in datas:
+                for turno in turnos_por_data[dia]:
+                    if turno not in vistos:
+                        vistos.append(turno)
+            for turno in vistos:
+                trabalhos = [
+                    x[(pessoa, dia, turno)]
+                    for dia in datas
+                    if (pessoa, dia, turno) in x
+                ]
+                if not trabalhos:
+                    continue
+                usa = model.NewBoolVar(f"usa_util_{pessoa}_{turno}")
+                model.AddMaxEquality(usa, trabalhos)
+                usos.append(usa)
+                passo = int(turno[1:]) - 1
+                if passo:
+                    termos.append(sum(trabalhos) * passo * PESO_INICIO)
+            if len(usos) > 1:
+                termos.append(sum(usos) * PESO_TURNO_SEMANAL)
+
     def pool_de_lacunas():
         # Gente a mais para a cobertura diária caber na 5x2, com folga para as 11 h.
         falta = lacunas_necessarias(
@@ -1919,6 +2047,7 @@ def gerar_escala_mensal(
                 pool_de_lacunas(),
                 turnos_pessoas,
                 generos,
+                so_dias_uteis,
             )
         if status == cp_model.UNKNOWN:
             raise ValueError(
@@ -1927,6 +2056,12 @@ def gerar_escala_mensal(
         complemento = ""
         if antes:
             complemento = " O mês anterior entra nessa conta para quem tem o mesmo nome."
+        if so_dias_uteis:
+            raise ValueError(
+                f"Inviável matematicamente para {rotulo_equipe}. "
+                "A equipe trabalha só de segunda a sexta e as regras ligadas não fecham, "
+                f"nem com gente a mais.{complemento}"
+            )
         raise ValueError(
             f"Inviável matematicamente para {rotulo_equipe}. "
             f"Com {qtd_balconistas} pessoas, a cobertura, a semana de sábado a sexta "
@@ -1998,6 +2133,8 @@ def diagnosticar_escala(
     continuidade=None,
     turnos_pessoas=None,
     generos=None,
+    so_dias_uteis=False,
+    jornadas_pessoas=None,
 ):
     regras = normalizar_regras(regras)
     jornada_min = _minutos_jornada(jornada_min)
@@ -2030,6 +2167,14 @@ def diagnosticar_escala(
         and bool(feriados_abertos)
     )
     detalhes = {dia: detalhe_do_dia(classificacao, dia, regras, jornada_min) for dia in datas}
+    cache_detalhe = {}
+
+    def detalhe_jornada(dia, jornada):
+        chave = (dia, int(jornada))
+        if chave not in cache_detalhe:
+            cache_detalhe[chave] = detalhe_do_dia(classificacao, dia, regras, int(jornada))
+        return cache_detalhe[chave]
+
     erros = []
     avisos = []
     notas = []
@@ -2053,15 +2198,28 @@ def diagnosticar_escala(
         )
 
     grade_ok = []
+    jornadas_linhas = []
+    indice_real = 0
     for _, serie in grade.iterrows():
         nome = str(serie["Balconista"])
+        if _eh_lacuna(nome) or jornadas_pessoas is None or indice_real >= len(jornadas_pessoas):
+            jornada_linha = jornada_min
+        else:
+            jornada_linha = _minutos_jornada(jornadas_pessoas[indice_real])
+        if not _eh_lacuna(nome):
+            indice_real += 1
+        jornadas_linhas.append(jornada_linha)
         linha = {}
         for dia in datas:
             valor = ler(serie, dia)
-            opcoes = detalhes[dia]["opcoes"]
+            opcoes = detalhe_jornada(dia, jornada_linha)["opcoes"]
             if valor not in opcoes:
                 erros.append(
                     f"{_data_curta(dia)}, {nome}: \"{valor or 'vazio'}\" não é turno, DSR, férias nem folga banco deste dia."
+                )
+            if so_dias_uteis and dia.weekday() >= 5 and _celula_trabalho(valor):
+                erros.append(
+                    f"{nome}: {valor} em {_data_curta(dia)}. Esta equipe trabalha só de segunda a sexta."
                 )
             linha[dia] = valor
         grade_ok.append((nome, linha))
@@ -2332,14 +2490,14 @@ def diagnosticar_escala(
                     )
 
     if regras["descanso_11h"]:
-        for nome, linha in grade_ok:
+        for (nome, linha), jornada_linha in zip(grade_ok, jornadas_linhas):
             for dia, seguinte in zip(datas, datas[1:]):
                 turno = linha[dia]
                 turno_seguinte = linha[seguinte]
                 if not _celula_trabalho(turno) or not _celula_trabalho(turno_seguinte):
                     continue
-                atual = detalhes[dia]["faixas"]
-                proximo = detalhes[seguinte]["faixas"]
+                atual = detalhe_jornada(dia, jornada_linha)["faixas"]
+                proximo = detalhe_jornada(seguinte, jornada_linha)["faixas"]
                 if turno not in atual or turno_seguinte not in proximo:
                     continue
                 _, fim = atual[turno].split(" às ")
@@ -2351,7 +2509,7 @@ def diagnosticar_escala(
                     )
         vespera = primeiro - timedelta(days=1)
         nome_vespera = DIAS_SEMANA[vespera.weekday()]
-        for nome, linha in grade_ok:
+        for (nome, linha), jornada_linha in zip(grade_ok, jornadas_linhas):
             passado = antes.get(_nome_chave(nome))
             if not passado:
                 continue
@@ -2362,9 +2520,9 @@ def diagnosticar_escala(
             faixa_anterior = calcular_horarios_turnos(
                 horarios_loja[nome_vespera][0],
                 horarios_loja[nome_vespera][1],
-                jornada_min,
+                jornada_linha,
             ) if horarios_loja[nome_vespera] else {}
-            faixa_atual = detalhes[primeiro]["faixas"]
+            faixa_atual = detalhe_jornada(primeiro, jornada_linha)["faixas"]
             if turno not in faixa_anterior or turno_seguinte not in faixa_atual:
                 continue
             _, fim = faixa_anterior[turno].split(" às ")
@@ -2403,11 +2561,11 @@ def diagnosticar_escala(
                     )
 
     if turnos_pessoas is not None:
-        validos = set()
-        for dia in datas:
-            validos.update(detalhes[dia]["turnos"])
         indice_pessoa = 0
-        for nome, linha in grade_ok:
+        for (nome, linha), jornada_linha in zip(grade_ok, jornadas_linhas):
+            validos = set()
+            for dia in datas:
+                validos.update(detalhe_jornada(dia, jornada_linha)["turnos"])
             if _eh_lacuna(nome):
                 if travar == "mensal" and regras["turno_mensal"]:
                     usados = sorted({valor for valor in linha.values() if valor not in ("", "F", DSR, FERIAS, FOLGA_BANCO)})
@@ -2427,7 +2585,7 @@ def diagnosticar_escala(
                     valor = linha[dia]
                     if not _celula_trabalho(valor):
                         continue
-                    if valor not in turnos_da_faixa(detalhes[dia]["turnos"], codigo):
+                    if valor not in turnos_da_faixa(detalhe_jornada(dia, jornada_linha)["turnos"], codigo):
                         fora.append(f"{valor} em {_data_curta(dia)}")
                 if fora:
                     faixa = (
@@ -2578,7 +2736,11 @@ def diagnosticar_escala(
             for dia, seguinte in zip(datas, datas[1:]):
                 if _marcada_folga(linha[dia]) and _marcada_folga(linha[seguinte]):
                     pares += 1
-        if pares:
+        if pares and so_dias_uteis:
+            notas.append(
+                f"{pares} par(es) de sábado com domingo. Esta equipe folga os dois dias."
+            )
+        elif pares:
             notas.append(
                 f"{pares} par(es) de duas folgas seguidas, inclusive sábado com domingo. "
                 "A geração tenta reduzir isso."

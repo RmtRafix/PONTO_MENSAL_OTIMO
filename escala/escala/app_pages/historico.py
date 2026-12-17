@@ -5,7 +5,7 @@ import streamlit as st
 from acesso import filiais_permitidas, pode_filial
 from banco import listar_escalas, obter_escala
 from grade import tabela_mensal
-from modelo import CARGOS, cargo_por_id
+from modelo import CARGOS, CARGOS_HISTORICO, cargo_por_id
 from painel import ID_LOJA_CLASS, MESES, painel_loja
 from planilha import bytes_excel, nome_arquivo
 
@@ -52,11 +52,12 @@ with st.container(border=True):
     ano = coluna_ano.selectbox("Ano da escala", opcoes_ano, index=0, key="hist_ano")
     opcoes_mes = ["Todos", *MESES]
     mes = coluna_mes.selectbox("Mês da escala", opcoes_mes, index=0, key="hist_mes")
-    opcoes_cargo = ["Todos", *[cargo["rotulo"] for cargo in CARGOS]]
+    cargos_filtro = [*CARGOS, *CARGOS_HISTORICO]
+    opcoes_cargo = ["Todos", *[cargo["rotulo"] for cargo in cargos_filtro]]
     cargo_rotulo = coluna_cargo.selectbox("Cargo", opcoes_cargo, index=0, key="hist_cargo")
     cargo_filtro = None
     if cargo_rotulo != "Todos":
-        cargo_filtro = next(cargo["id"] for cargo in CARGOS if cargo["rotulo"] == cargo_rotulo)
+        cargo_filtro = next(cargo["id"] for cargo in cargos_filtro if cargo["rotulo"] == cargo_rotulo)
     usar_periodo = st.checkbox("Filtrar pela data de gravação", key="hist_periodo")
     criado_de = criado_ate = None
     if usar_periodo:
