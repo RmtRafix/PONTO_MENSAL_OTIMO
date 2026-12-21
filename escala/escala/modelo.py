@@ -46,6 +46,8 @@ PESO_INICIO = 1
 PESO_ESPALHAR = 25
 PESO_FECHAMENTO = 40
 PESO_SIMULTANEO = 80
+# Acima disso a geração trata o mês como inviável. A tentativa menor sobe até aqui.
+TETO_LACUNAS = 16
 TURNO_VARIAVEL = "Variável"
 TURNO_VARIAVEL_ABERTURA = "Variável abertura"
 TURNO_VARIAVEL_FECHAMENTO = "Variável fechamento"
@@ -1287,7 +1289,7 @@ def gerar_escala_mensal(
                 qtd_domingo,
                 rotulo_equipe,
                 continuidade,
-                min(16, falta),
+                min(TETO_LACUNAS, falta),
                 turnos_pessoas,
                 generos,
                 so_dias_uteis,
@@ -2001,7 +2003,7 @@ def gerar_escala_mensal(
             minimo_pico,
             qtd_balconistas,
         )
-        return min(16, max(falta, 4))
+        return min(TETO_LACUNAS, max(falta, 4))
 
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = 30
@@ -2023,6 +2025,33 @@ def gerar_escala_mensal(
         model.Minimize(sum(termos) if termos else 0)
         status = solver.Solve(model)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        # A conta inicial não vê turno travado. Se ficou curta, abre o teto e usa o mínimo que fecha.
+        if status != cp_model.UNKNOWN and int(lacunas_extra) < TETO_LACUNAS:
+            return gerar_escala_mensal(
+                id_loja,
+                classificacao,
+                qtd_balconistas,
+                min_simultaneos,
+                min_simultaneos_domingo,
+                dia_pico,
+                turno_pico,
+                ano,
+                mes,
+                travar,
+                regras,
+                min_fechamento,
+                min_fechamento_domingo,
+                simultaneos,
+                simultaneos_domingo,
+                jornada_min,
+                qtd_domingo,
+                rotulo_equipe,
+                continuidade,
+                TETO_LACUNAS,
+                turnos_pessoas,
+                generos,
+                so_dias_uteis,
+            )
         if not lacunas_extra:
             return gerar_escala_mensal(
                 id_loja,
