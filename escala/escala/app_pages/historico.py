@@ -1,11 +1,29 @@
 from datetime import date
 
+import pandas as pd
 import streamlit as st
 
 from acesso import filiais_permitidas, pode_filial
-from banco import listar_escalas, obter_escala
-from grade import tabela_mensal
-from modelo import CARGOS, CARGOS_HISTORICO, cargo_por_id
+from banco import listar_escalas, obter_escala, obter_escala_vigente, salvar_escala
+from grade import editor_colorido, grade_do_editor, tabela_mensal
+from modelo import (
+    CARGOS,
+    CARGOS_HISTORICO,
+    DSR,
+    FERIAS,
+    FOLGA_BANCO,
+    ROTULO_FEMININO,
+    ROTULO_MASCULINO,
+    cargo_por_id,
+    codigo_genero,
+    continuidade_por_nome,
+    detalhe_do_dia,
+    diagnosticar_escala,
+    jornada_do_cargo,
+    mes_anterior,
+    minutos_da_jornada,
+    regras_aplicaveis,
+)
 from painel import ID_LOJA_CLASS, MESES, painel_loja
 from planilha import bytes_excel, nome_arquivo
 
@@ -25,6 +43,219 @@ def _rotulo_cargo(cargo_id):
         return str(cargo_id)
 
 
+def _eh_lacuna(valor):
+    return str(valor).strip().lower().startswith("lacuna")
+
+
+def _cargo_do_registro(registro):
+    try:
+        return cargo_por_id(registro.get("cargo") or "balconista")
+    except KeyError:
+        return cargo_por_id("balconista")
+
+
+def _jornada_da_linha(nome, cargo):
+    if cargo.get("funcoes"):
+        texto = str(nome).strip().casefold()
+        for funcao in cargo["funcoes"]:
+            if texto.startswith(funcao["pessoa"].casefold()):
+                return minutos_da_jornada(funcao["horas_trabalho"])
+        return minutos_da_jornada(42)
+    return jornada_do_cargo(cargo)
+
+
+def _jornadas_da_grade(grade, cargo):
+    if not cargo.get("funcoes"):
+        return None
+    return tuple(
+        _jornada_da_linha(nome, cargo)
+        for nome in grade["Balconista"]
+        if not _eh_lacuna(nome)
+    )
+
+
+def _specs_edicao(grade, registro, cargo):
+    regras = regras_aplicaveis(cargo)
+    ano = int(registro["ano"])
+    mes = int(registro["mes"])
+    specs = []
+    for coluna in grade.columns:
+        if coluna in ("Balconista", "Excluir"):
+            continue
+        dia = date(ano, mes, int(coluna))
+        if cargo.get("funcoes") or cargo.get("so_dias_uteis"):
+            opcoes = []
+            if dia.weekday() < 5:
+                horas_vistas = set()
+                funcoes = cargo.get("funcoes") or (
+                    {"horas_trabalho": cargo["horas_trabalho"]},
+                )
+                for funcao in funcoes:
+                    horas = funcao["horas_trabalho"]
+                    if horas in horas_vistas:
+                        continue
+                    horas_vistas.add(horas)
+                    detalhe = detalhe_do_dia(
+                        registro["classificacao"],
+                        dia,
+                        regras,
+                        minutos_da_jornada(horas),
+                    )
+                    for codigo in detalhe["turnos"]:
+                        if codigo not in opcoes:
+                            opcoes.append(codigo)
+            opcoes.extend([DSR, FERIAS, FOLGA_BANCO])
+            specs.append({
+                "coluna": str(coluna),
+                "opcoes": opcoes,
+                "ajuda": "Segunda a sexta. Sábado e domingo ficam em DSR, FER ou FB.",
+                "desabilitada": False,
+            })
+            continue
+        detalhe = detalhe_do_dia(
+            registro["classificacao"],
+            dia,
+            regras,
+            jornada_do_cargo(cargo),
+        )
+        specs.append({
+            "coluna": str(coluna),
+            "opcoes": list(detalhe["opcoes"]),
+            "ajuda": detalhe["nome"],
+            "desabilitada": False,
+        })
+    return specs
+
+
+def _foto_do_registro(registro, cargo, grade):
+    reais = [nome for nome in grade["Balconista"] if not _eh_lacuna(nome)]
+    return {
+        "id_loja": registro["id_loja"],
+        "classificacao": registro["classificacao"],
+        "ano": registro["ano"],
+        "mes": registro["mes"],
+        "qtd_balconistas": len(reais) or registro["qtd_balconistas"],
+        "min_simultaneos": registro["min_simultaneos"],
+        "min_simultaneos_domingo": registro["min_simultaneos_domingo"],
+        "min_fechamento": registro.get("min_fechamento"),
+        "min_fechamento_domingo": registro.get("min_fechamento_domingo"),
+        "simultaneos": registro.get("simultaneos"),
+        "simultaneos_domingo": registro.get("simultaneos_domingo"),
+        "dia_pico": registro["dia_pico"],
+        "turno_pico": registro["turno_pico"],
+        "cargo": registro.get("cargo") or "balconista",
+        "cargo_rotulo": _rotulo_cargo(registro.get("cargo")),
+        "qtd_domingo": registro.get("qtd_domingo"),
+        "jornada_min": jornada_do_cargo(cargo),
+        "travar": "mensal",
+        "so_dias_uteis": bool(cargo.get("so_dias_uteis")),
+    }
+
+
+def _continuidade(registro, grade):
+    ano_antes, mes_antes = mes_anterior(registro["ano"], registro["mes"])
+    anterior = obter_escala_vigente(
+        registro["id_loja"], ano_antes, mes_antes, registro.get("cargo") or "balconista"
+    )
+    if anterior is None:
+        return {}
+    nomes = [str(nome) for nome in grade["Balconista"] if not _eh_lacuna(nome)]
+    return continuidade_por_nome(anterior["grade"], anterior["ano"], anterior["mes"], nomes)
+
+
+def _generos_da_grade(grade, chave):
+    nomes = [str(nome) for nome in grade["Balconista"] if not _eh_lacuna(nome)]
+    guardados = st.session_state.get(chave) or {}
+    linhas = []
+    for nome in nomes:
+        linhas.append({
+            "Nome": nome,
+            "Gênero": guardados.get(nome, ROTULO_MASCULINO),
+        })
+    editado = st.data_editor(
+        pd.DataFrame(linhas),
+        hide_index=True,
+        width="stretch",
+        disabled=["Nome"],
+        column_config={
+            "Gênero": st.column_config.SelectboxColumn(
+                "Gênero",
+                options=[ROTULO_MASCULINO, ROTULO_FEMININO],
+                required=True,
+            )
+        },
+        key=f"{chave}_editor",
+    )
+    generos = []
+    mapa = {}
+    for _, linha in editado.iterrows():
+        rotulo = linha["Gênero"] if linha["Gênero"] in (ROTULO_MASCULINO, ROTULO_FEMININO) else ROTULO_MASCULINO
+        mapa[str(linha["Nome"])] = rotulo
+        generos.append(codigo_genero(rotulo))
+    st.session_state[chave] = mapa
+    return generos
+
+
+def _mostrar_diagnostico(diag):
+    if diag["erros"]:
+        st.error("A escala quebrou regra dura.\n\n" + "\n\n".join(f"- {item}" for item in diag["erros"]))
+    if diag["avisos"]:
+        st.warning("Preferência fora do combinado.\n\n" + "\n\n".join(f"- {item}" for item in diag["avisos"]))
+    for nota in diag["notas"]:
+        st.caption(nota)
+    if not diag["erros"] and not diag["avisos"]:
+        st.success("A escala está dentro das regras ligadas agora.")
+
+
+def _aplicar_edicao(grade, editado, excluir=False):
+    base = grade.reset_index(drop=True).copy()
+    editado = editado.reset_index(drop=True)
+    if len(editado) != len(base):
+        return base, "igual"
+    if "Balconista" in editado.columns:
+        base["Balconista"] = [str(valor).strip() for valor in editado["Balconista"]]
+    for coluna in base.columns:
+        if coluna in ("Balconista", "Excluir") or coluna not in editado.columns:
+            continue
+        base[coluna] = [str(valor).strip() for valor in editado[coluna]]
+    if not excluir or "Excluir" not in editado.columns:
+        return base, "editou"
+    marcados = [bool(valor) for valor in editado["Excluir"]]
+    if not any(marcados):
+        return base, "nada"
+    if all(marcados):
+        return base, "todos"
+    return base.loc[[not item for item in marcados]].reset_index(drop=True), "tirou"
+
+
+def _diagnosticar(registro, cargo, grade, generos):
+    foto = _foto_do_registro(registro, cargo, grade)
+    regras = regras_aplicaveis(cargo)
+    return diagnosticar_escala(
+        grade,
+        registro["classificacao"],
+        foto["min_simultaneos"],
+        foto["min_simultaneos_domingo"],
+        foto["dia_pico"],
+        foto["turno_pico"],
+        foto["ano"],
+        foto["mes"],
+        "mensal",
+        regras,
+        foto.get("min_fechamento"),
+        foto.get("min_fechamento_domingo"),
+        foto.get("simultaneos", 0),
+        foto.get("simultaneos_domingo"),
+        jornada_min=foto["jornada_min"],
+        qtd_domingo=foto.get("qtd_domingo"),
+        auditar_fechamento=bool(cargo.get("fechamento")),
+        continuidade=_continuidade(registro, grade),
+        generos=generos,
+        so_dias_uteis=bool(cargo.get("so_dias_uteis")),
+        jornadas_pessoas=_jornadas_da_grade(grade, cargo),
+    )
+
+
 parametros = painel_loja(mensal=True, equipe=False, mostrar_regras=False)
 
 # st.caption(
@@ -34,6 +265,8 @@ parametros = painel_loja(mensal=True, equipe=False, mostrar_regras=False)
 
 with st.container(border=True):
     coluna_codigo, coluna_filial, coluna_ano, coluna_mes, coluna_cargo = st.columns(5)
+    if st.session_state.pop("hist_limpar_codigo", False):
+        st.session_state["hist_codigo"] = ""
     codigo = coluna_codigo.text_input("Código", key="hist_codigo", placeholder="ddmmaaaa-")
     permitidas = filiais_permitidas()
     opcoes_filial = ["Todas", *permitidas]
@@ -145,31 +378,114 @@ resumo_comp.metric("Competência", f"{MESES[registro['mes'] - 1]} {registro['ano
 resumo_equipe.metric(_rotulo_cargo(registro.get("cargo")), registro["qtd_balconistas"])
 resumo_pico.metric("Pico", f"{registro['dia_pico']} · {registro['turno_pico']}")
 st.caption(f"Gravada em {_data_legivel(registro['criado_em'])}.")
-foto_registro = {
-    "id_loja": registro["id_loja"],
-    "classificacao": registro["classificacao"],
-    "ano": registro["ano"],
-    "mes": registro["mes"],
-    "qtd_balconistas": registro["qtd_balconistas"],
-    "min_simultaneos": registro["min_simultaneos"],
-    "min_simultaneos_domingo": registro["min_simultaneos_domingo"],
-    "min_fechamento": registro.get("min_fechamento"),
-    "min_fechamento_domingo": registro.get("min_fechamento_domingo"),
-    "simultaneos": registro.get("simultaneos"),
-    "simultaneos_domingo": registro.get("simultaneos_domingo"),
-    "dia_pico": registro["dia_pico"],
-    "turno_pico": registro["turno_pico"],
-    "cargo": registro.get("cargo") or "balconista",
-    "cargo_rotulo": _rotulo_cargo(registro.get("cargo")),
-    "qtd_domingo": registro.get("qtd_domingo"),
-}
-st.download_button(
-    "Exportar",
-    data=bytes_excel(registro["grade"], foto_registro, registro["codigo"]),
-    file_name=nome_arquivo(foto_registro, registro["codigo"]),
-    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    type="primary",
-    icon=":material/download:",
-    key="exportar_historico",
+salvo = st.session_state.pop("hist_salvo", None)
+if salvo:
+    codigo_novo, substituiu = salvo
+    st.success(f"Escala gravada com o código {codigo_novo}.")
+    if substituiu:
+        st.caption("Esta gravação substituiu a escala anterior da mesma filial, cargo e mês.")
+cargo = _cargo_do_registro(registro)
+foto_registro = _foto_do_registro(registro, cargo, registro["grade"])
+
+if st.session_state.get("hist_editando") not in (None, registro["codigo"]):
+    st.session_state.pop("hist_editando", None)
+    st.session_state.pop("hist_grade", None)
+
+editando = st.session_state.get("hist_editando") == registro["codigo"]
+coluna_editar, coluna_exportar = st.columns(2)
+if not editando:
+    if coluna_editar.button("Editar escala", type="primary", icon=":material/edit:", key="editar_historico"):
+        st.session_state["hist_editando"] = registro["codigo"]
+        st.session_state["hist_grade"] = registro["grade"].copy()
+        st.session_state["hist_versao"] = int(st.session_state.get("hist_versao", 0)) + 1
+        st.session_state.pop("hist_diagnostico", None)
+        st.rerun()
+    coluna_exportar.download_button(
+        "Exportar",
+        data=bytes_excel(registro["grade"], foto_registro, registro["codigo"]),
+        file_name=nome_arquivo(foto_registro, registro["codigo"]),
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        icon=":material/download:",
+        key="exportar_historico",
+    )
+    st.html(tabela_mensal(registro["grade"], registro["ano"], registro["mes"]))
+    st.stop()
+
+st.caption(
+    "A grade abaixo é a escala salva. Validar, Salvar, Exportar e Excluir marcados "
+    "ficam na própria grade. Salvar substitui só a escala vigente desta filial, cargo e mês. "
+    "As outras gravações do histórico continuam."
 )
-st.html(tabela_mensal(registro["grade"], registro["ano"], registro["mes"]))
+if coluna_editar.button("Cancelar edição", key="cancelar_edicao_historico"):
+    st.session_state.pop("hist_editando", None)
+    st.session_state.pop("hist_grade", None)
+    st.session_state.pop("hist_diagnostico", None)
+    st.rerun()
+
+grade_edicao = st.session_state.get("hist_grade")
+if grade_edicao is None:
+    grade_edicao = registro["grade"].copy()
+    st.session_state["hist_grade"] = grade_edicao
+
+st.caption("O gênero não fica gravado na escala. Marque Feminino antes de validar, para a regra de domingo entrar.")
+generos = _generos_da_grade(grade_edicao, f"hist_generos_{registro['codigo']}")
+
+grade_editor = grade_edicao.copy()
+grade_editor.insert(0, "Excluir", False)
+versao_grade = int(st.session_state.get("hist_versao", 0))
+valor_editor = editor_colorido(
+    grade_editor,
+    registro["ano"],
+    registro["mes"],
+    _specs_edicao(grade_editor, registro, cargo),
+    cargo["pessoa"],
+    f"grade_historico_{registro['codigo']}_{versao_grade}",
+    f"escala-historico-{registro['codigo']}-{versao_grade}",
+)
+acao = None
+if valor_editor and valor_editor.get("pedido") != st.session_state.get("hist_pedido"):
+    st.session_state["hist_pedido"] = valor_editor.get("pedido")
+    editado = grade_do_editor(valor_editor, grade_editor)
+    acao = valor_editor.get("acao")
+    grade_nova, estado = _aplicar_edicao(grade_edicao, editado, acao == "excluir")
+    st.session_state["hist_grade"] = grade_nova
+    grade_edicao = grade_nova
+    if acao == "excluir" and estado == "tirou":
+        st.session_state["hist_versao"] = versao_grade + 1
+        st.rerun()
+    elif acao == "excluir" and estado == "nada":
+        st.warning("Marque Excluir na pessoa ou na lacuna que sai da grade.")
+    elif acao == "excluir" and estado == "todos":
+        st.warning("A grade precisa ficar com pelo menos uma linha.")
+
+foto_registro = _foto_do_registro(registro, cargo, grade_edicao)
+if acao == "exportar":
+    st.download_button(
+        "Baixar planilha",
+        data=bytes_excel(grade_edicao, foto_registro, registro["codigo"]),
+        file_name=nome_arquivo(foto_registro, registro["codigo"]),
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        type="primary",
+        icon=":material/download:",
+        key=f"exportar_historico_edicao_{versao_grade}",
+    )
+
+if acao == "validar":
+    st.session_state["hist_diagnostico"] = _diagnosticar(registro, cargo, grade_edicao, generos)
+
+if acao == "salvar":
+    if not pode_filial(registro["id_loja"]):
+        st.error("Esta filial não está no acesso deste usuário.")
+        st.stop()
+    st.session_state["hist_diagnostico"] = _diagnosticar(registro, cargo, grade_edicao, generos)
+    codigo_novo, substituiu = salvar_escala(foto_registro, grade_edicao)
+    st.session_state["hist_abrir"] = codigo_novo
+    st.session_state["hist_limpar_codigo"] = True
+    st.session_state.pop("hist_editando", None)
+    st.session_state.pop("hist_grade", None)
+    st.session_state["hist_salvo"] = (codigo_novo, substituiu)
+    st.rerun()
+
+diagnostico = st.session_state.get("hist_diagnostico")
+if diagnostico:
+    _mostrar_diagnostico(diagnostico)

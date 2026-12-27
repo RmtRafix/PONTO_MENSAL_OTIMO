@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; font-family: Figtree, Segoe UI, sans-serif; }
+    .acoes { display: flex; gap: 8px; margin-bottom: 8px; }
+    .acoes button, .excluir-btn {
+      border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer;
+      background: #173989; color: #fff; font: inherit; font-weight: 600;
+    }
+    .acoes button:disabled { opacity: 0.45; cursor: default; }
+    .excluir-btn { background: #fff; color: #173989; border: 1px solid #173989; margin: 8px 0; }
+    .quadro { overflow-x: auto; max-width: 100%; background: #fff; border: 1px solid #E4E4E7; border-radius: 10px; padding: 4px; }
+    table { border-collapse: collapse; font-size: 13px; white-space: nowrap; width: 100%; }
+    th, td { border: 1px solid #E4E4E7; }
+    th.canto, td.nome, td.excluir, td.total-nome {
+      position: sticky; left: 0; z-index: 2; text-align: left; padding: 5px 10px; font-weight: 600;
+    }
+    th.canto { background: #173989; color: #fff; border-color: #112B67; }
+    th.canto.excluir, td.excluir { left: 0; min-width: 28px; text-align: center; padding: 4px; }
+    th.canto.nome, td.nome, td.total-nome { left: 36px; }
+    td.nome { background: #F4F7FC; color: #0F1C3F; white-space: nowrap; }
+    td.nome.lacuna { background: #FDE8E6; }
+    td.excluir { background: #F4F7FC; }
+    th.dia { padding: 4px 0; text-align: center; min-width: 42px; font-weight: 600; }
+    th.dia.sigla { font-size: 10px; }
+    th.dia.numero { font-size: 13px; }
+    td.celula { padding: 0; text-align: center; }
+    td.celula select {
+      appearance: none; -webkit-appearance: none; border: 0; width: 100%; min-width: 42px;
+      background: transparent; color: inherit; font: inherit; font-weight: inherit;
+      text-align: center; text-align-last: center; padding: 5px 0; cursor: pointer;
+    }
+    td.celula select:disabled { cursor: default; opacity: 1; }
+    td.total { background: #DCE5F9; color: #173989; text-align: center; font-weight: 700; font-size: 12px; padding: 5px 0; }
+    td.total-nome { background: #173989; color: #fff; border-color: #112B67; font-weight: 700; }
+    .legenda { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; color: #0F1C3F; font-size: 12px; }
+    .legenda span { padding: 0 6px; border-radius: 4px; margin-right: 4px; }
+  </style>
+</head>
+<body>
+  <div id="raiz"></div>
+  <script>
+    const AZUL = "#173989";
+    const BRISA = "#E6F4FB";
+    const FOLGA = "#1F9D55";
+    const QUINTO = "#FFF0DB";
+    const QUINTO_TINTA = "#5C3000";
+    const VERMELHO = "#D0261E";
+    const BRANCO = "#FFFFFF";
+    const TINTA = "#0F1C3F";
+
+    function enviar(tipo, dados) {
+      window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: tipo }, dados), "*");
+    }
+
+    function altura() {
+      enviar("streamlit:setFrameHeight", { height: document.body.scrollHeight + 8 });
+    }
+
+    function ehFolga(valor) {
+      const texto = String(valor || "").trim().toUpperCase();
+      return texto === "" || texto === "F" || texto === "DSR" || texto === "FER" || texto === "FB" || texto === "FOLGA" || texto.startsWith("FOLGA");
+    }
+
+    function cores(valor) {
+      const texto = String(valor || "").trim().toUpperCase();
+      if (texto === "FER") return [VERMELHO, BRANCO, "700"];
+      if (texto === "FB") return [QUINTO, QUINTO_TINTA, "700"];
+      if (ehFolga(valor) && String(valor || "").trim() !== "") return [FOLGA, BRANCO, "700"];
+      if (/^T[0-9]+$/.test(texto)) return [BRISA, AZUL, "600"];
+      return [BRANCO, TINTA, "400"];
+    }
+
+    function pintar(celula, valor) {
+      const [fundo, texto, peso] = cores(valor);
+      celula.style.background = fundo;
+      celula.style.color = texto;
+      celula.style.fontWeight = peso;
+    }
+
+    function estadoAtual() {
+      const linhas = [];
+      document.querySelectorAll("tr.pessoa").forEach((tr) => {
+        const dias = {};
+        tr.querySelectorAll("select").forEach((sel) => { dias[sel.dataset.dia] = sel.value; });
+        linhas.push({
+          excluir: tr.querySelector("input.marca").checked,
+          dias: dias,
+        });
+      });
+      return linhas;
+    }
+
+    function guardar(chave) {
+      try { sessionStorage.setItem(chave, JSON.stringify(estadoAtual())); } catch (erro) {}
+    }
+
+    function lerGuardado(chave) {
+      try {
+        const bruto = sessionStorage.getItem(chave);
+        return bruto ? JSON.parse(bruto) : null;
+      } catch (erro) {
+        return null;
+      }
+    }
+
+    function atualizarTotais() {
+      document.querySelectorAll("tr.totais td.total").forEach((td) => {
+        const dia = td.dataset.dia;
+        let total = 0;
+        document.querySelectorAll('select[data-dia="' + dia + '"]').forEach((sel) => {
+          if (!ehFolga(sel.value)) total += 1;
+        });
+        td.textContent = String(total);
+      });
+    }
+
+    function mandar(acao) {
+      enviar("streamlit:setComponentValue", {
+        value: { acao: acao, pedido: Date.now(), linhas: estadoAtual() },
+        dataType: "json",
+      });
+    }
+
+    function render(args) {
+      const raiz = document.getElementById("raiz");
+      raiz.innerHTML = "";
+      const chave = args.chave_local || "escala-grade";
+      const guardado = lerGuardado(chave);
+      const linhas = Array.isArray(guardado) && guardado.length === args.linhas.length ? guardado : args.linhas;
+
+      const acoes = document.createElement("div");
+      acoes.className = "acoes";
+      let botaoSalvar = null;
+      [["validar", "Validar"], ["salvar", "Salvar"], ["exportar", "Exportar"]].forEach(([acao, rotulo]) => {
+        const botao = document.createElement("button");
+        botao.type = "button";
+        botao.textContent = rotulo;
+        if (acao === "salvar") {
+          botaoSalvar = botao;
+          botao.disabled = !!args.salvar_desabilitado && !guardado;
+        }
+        botao.addEventListener("click", () => mandar(acao));
+        acoes.appendChild(botao);
+      });
+      raiz.appendChild(acoes);
+
+      const quadro = document.createElement("div");
+      quadro.className = "quadro";
+      const tabela = document.createElement("table");
+      const cabeca = document.createElement("thead");
+      const linhaSigla = document.createElement("tr");
+      const linhaNumero = document.createElement("tr");
+
+      const cantoExcluir = document.createElement("th");
+      cantoExcluir.className = "canto excluir";
+      cantoExcluir.rowSpan = 2;
+      cantoExcluir.title = "Marque para excluir";
+      linhaSigla.appendChild(cantoExcluir);
+
+      const cantoDia = document.createElement("th");
+      cantoDia.className = "canto nome";
+      cantoDia.textContent = "Dia";
+      linhaSigla.appendChild(cantoDia);
+
+      const cantoNome = document.createElement("th");
+      cantoNome.className = "canto nome";
+      cantoNome.textContent = args.nome_coluna || "Nome";
+      linhaNumero.appendChild(cantoNome);
+
+      args.colunas.forEach((coluna) => {
+        const sigla = document.createElement("th");
+        sigla.className = "dia sigla";
+        sigla.textContent = coluna.sigla;
+        sigla.title = coluna.ajuda || coluna.titulo;
+        sigla.style.background = coluna.fundo;
+        sigla.style.color = coluna.texto;
+        linhaSigla.appendChild(sigla);
+
+        const numero = document.createElement("th");
+        numero.className = "dia numero";
+        numero.textContent = coluna.numero;
+        numero.title = coluna.ajuda || coluna.titulo;
+        numero.style.background = coluna.fundo;
+        numero.style.color = coluna.texto;
+        linhaNumero.appendChild(numero);
+      });
+      cabeca.appendChild(linhaSigla);
+      cabeca.appendChild(linhaNumero);
+      tabela.appendChild(cabeca);
+
+      const corpo = document.createElement("tbody");
+      args.linhas.forEach((linha, indice) => {
+        const atualLinha = linhas[indice] || linha;
+        const tr = document.createElement("tr");
+        tr.className = "pessoa";
+        const tdExcluir = document.createElement("td");
+        tdExcluir.className = "excluir";
+        const marca = document.createElement("input");
+        marca.type = "checkbox";
+        marca.className = "marca";
+        marca.checked = !!atualLinha.excluir;
+        marca.addEventListener("change", () => guardar(chave));
+        tdExcluir.appendChild(marca);
+        tr.appendChild(tdExcluir);
+
+        const tdNome = document.createElement("td");
+        tdNome.className = linha.lacuna ? "nome lacuna" : "nome";
+        tdNome.textContent = linha.nome;
+        tr.appendChild(tdNome);
+
+        args.colunas.forEach((coluna) => {
+          const td = document.createElement("td");
+          td.className = "celula";
+          const sel = document.createElement("select");
+          sel.dataset.dia = coluna.coluna;
+          const atual = (atualLinha.dias && atualLinha.dias[coluna.coluna]) || linha.dias[coluna.coluna] || "";
+          const opcoes = coluna.opcoes.slice();
+          if (atual && opcoes.indexOf(atual) < 0) opcoes.unshift(atual);
+          opcoes.forEach((opcao) => {
+            const item = document.createElement("option");
+            item.value = opcao;
+            item.textContent = opcao;
+            sel.appendChild(item);
+          });
+          sel.value = atual;
+          sel.disabled = !!coluna.desabilitada;
+          sel.title = coluna.ajuda || "";
+          pintar(td, sel.value);
+          sel.addEventListener("change", () => {
+            pintar(td, sel.value);
+            atualizarTotais();
+            guardar(chave);
+            if (botaoSalvar) botaoSalvar.disabled = false;
+            altura();
+          });
+          td.appendChild(sel);
+          tr.appendChild(td);
+        });
+        corpo.appendChild(tr);
+      });
+
+      const totais = document.createElement("tr");
+      totais.className = "totais";
+      const vazio = document.createElement("td");
+      vazio.className = "excluir";
+      totais.appendChild(vazio);
+      const rotulo = document.createElement("td");
+      rotulo.className = "total-nome";
+      rotulo.textContent = "Trabalhando";
+      totais.appendChild(rotulo);
+      args.colunas.forEach((coluna) => {
+        const td = document.createElement("td");
+        td.className = "total";
+        td.dataset.dia = coluna.coluna;
+        totais.appendChild(td);
+      });
+      corpo.appendChild(totais);
+      tabela.appendChild(corpo);
+      quadro.appendChild(tabela);
+      raiz.appendChild(quadro);
+
+      const excluir = document.createElement("button");
+      excluir.type = "button";
+      excluir.className = "excluir-btn";
+      excluir.textContent = "Excluir marcados";
+      excluir.addEventListener("click", () => mandar("excluir"));
+      raiz.appendChild(excluir);
+
+      const legenda = document.createElement("div");
+      legenda.className = "legenda";
+      legenda.innerHTML =
+        "<span style='background:#E6F4FB;color:#173989'>T</span> turno" +
+        "<span style='background:#1F9D55;color:#fff'>DSR</span> descanso" +
+        "<span style='background:#D0261E;color:#fff'>FER</span> férias" +
+        "<span style='background:#FFF0DB;color:#5C3000'>FB</span> banco de horas" +
+        "<span style='background:#112B67;color:#fff'>sáb</span>" +
+        "<span style='background:#D0261E;color:#fff'>dom / feriado</span>" +
+        "<span style='background:#FFF0DB;color:#5C3000'>5º útil</span>" +
+        "<span style='background:#FDE8E6;color:#0F1C3F'>Lacuna</span> pessoa que falta";
+      raiz.appendChild(legenda);
+      atualizarTotais();
+      altura();
+    }
+
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "streamlit:render") render(event.data.args);
+    });
+    enviar("streamlit:componentReady", { apiVersion: 1 });
+  </script>
+</body>
+</html>

@@ -78,8 +78,8 @@ REGRAS = [
     {
         "id": "escala_5x2",
         "grupo": "Duras",
-        "rotulo": "Cinco turnos de sábado a sexta",
-        "ajuda": "Na semana de sábado a sexta há exatamente 5 turnos, então exatamente 2 folgas. Dia de loja fechada conta como folga. A semana que entra no mês seguinte fica para ele completar.",
+        "rotulo": "Cinco turnos de segunda a domingo",
+        "ajuda": "Na semana de segunda a domingo há exatamente 5 turnos, então exatamente 2 folgas. Dia de loja fechada conta como folga. A semana que entra no mês seguinte fica para ele completar.",
         "fixa": False,
     },
     {
@@ -107,8 +107,9 @@ REGRAS = [
         "id": "max_folgas_7dias",
         "grupo": "Duras",
         "rotulo": "No máximo cinco trabalhos a cada 7 dias",
-        "ajuda": "Em qualquer 7 dias corridos há pelo menos 2 folgas e no máximo 3. A terceira só aparece na janela que atravessa a sexta. A semana de sábado a sexta continua com 2. Não desliga.",
+        "ajuda": "A folga da 5x2 conta na semana de segunda a domingo. Esta janela de 7 dias corridos não entra mais.",
         "fixa": True,
+        "padrao": False,
     },
     {
         "id": "max_dois_domingos",
@@ -427,7 +428,7 @@ def normalizar_regras(regras=None):
                 saida[chave] = bool(valor)
     saida["um_turno_por_dia"] = True
     saida["max_dois_domingos"] = True
-    saida["max_folgas_7dias"] = True
+    saida["max_folgas_7dias"] = False
     return saida
 
 
@@ -871,7 +872,7 @@ def _semanas_do_mes(ano, mes):
 
 
 def _semanas_de_sabado(ano, mes):
-    # A 5x2 conta de sábado a sexta. A semana de segunda a domingo segue em _semanas_do_mes.
+    # Semana antiga, de sábado a sexta. A 5x2 conta de segunda a domingo em _semanas_do_mes.
     primeiro = date(ano, mes, 1)
     ultimo = date(ano, mes, calendar.monthrange(ano, mes)[1])
     inicio = primeiro - timedelta(days=(primeiro.weekday() - 5) % 7)
@@ -1347,7 +1348,7 @@ def gerar_escala_mensal(
                     model.Add(sum(variaveis) == alvo)
 
     def exigir_trabalhos(pessoa, soma, alvo):
-        # Exatamente o alvo na semana de sábado a sexta. Loja fechada não tem variável e já é folga.
+        # Exatamente o alvo na semana de segunda a domingo. Loja fechada não tem variável e já é folga.
         if pessoa in lacuna_ativa:
             model.Add(soma == alvo).OnlyEnforceIf(lacuna_ativa[pessoa])
         else:
@@ -1415,7 +1416,7 @@ def gerar_escala_mensal(
                 antes[pessoa] = recorte
 
     if regras["escala_5x2"]:
-        for semana in _semanas_de_sabado(ano, mes):
+        for semana in _semanas_do_mes(ano, mes):
             dias_semana = [dia for dia in semana if dia in no_mes]
             dias_antes = [dia for dia in semana if dia < primeiro]
             dias_depois = [dia for dia in semana if dia > datas[-1]]
@@ -1594,7 +1595,6 @@ def gerar_escala_mensal(
         regras["max_duas_folgas"]
         or regras["pref_duas_folgas"]
         or regras["max_cinco_seguidos"]
-        or regras["max_folgas_7dias"]
     ):
         for balconista in equipe:
             for dia in datas:
@@ -1657,48 +1657,6 @@ def gerar_escala_mensal(
                 ]
                 if termos:
                     model.Add(sum(termos) >= 1)
-
-    if regras["max_folgas_7dias"]:
-        # Pelo menos 2 folgas: no máximo 5 trabalhos. No máximo 3: a terceira é a
-        # emenda de sexta para sábado, e a semana de sábado a sexta continua com 2.
-        for pessoa in equipe:
-            for indice in range(len(datas) - 6):
-                janela = datas[indice:indice + 7]
-                soma = sum(folga_dia[(pessoa, dia)] for dia in janela)
-                if pessoa in lacuna_ativa:
-                    model.Add(soma >= 2).OnlyEnforceIf(lacuna_ativa[pessoa])
-                    model.Add(soma <= 3).OnlyEnforceIf(lacuna_ativa[pessoa])
-                else:
-                    model.Add(soma >= 2)
-                    model.Add(soma <= 3)
-            passado = antes.get(pessoa)
-            if not passado:
-                continue
-            for deslocamento in range(1, 7):
-                inicio = primeiro - timedelta(days=deslocamento)
-                janela = [inicio + timedelta(days=passo) for passo in range(7)]
-                if any(dia < primeiro and dia not in passado for dia in janela):
-                    continue
-                constante = sum(
-                    1 for dia in janela if dia < primeiro and _celula_folga(passado[dia])
-                )
-                if constante > 3:
-                    continue
-                termos_folga = [
-                    folga_dia[(pessoa, dia)]
-                    for dia in janela
-                    if dia >= primeiro and (pessoa, dia) in folga_dia
-                ]
-                if not termos_folga:
-                    continue
-                if pessoa in lacuna_ativa:
-                    if constante < 2:
-                        model.Add(sum(termos_folga) >= 2 - constante).OnlyEnforceIf(lacuna_ativa[pessoa])
-                    model.Add(sum(termos_folga) <= 3 - constante).OnlyEnforceIf(lacuna_ativa[pessoa])
-                else:
-                    if constante < 2:
-                        model.Add(sum(termos_folga) >= 2 - constante)
-                    model.Add(sum(termos_folga) <= 3 - constante)
 
     # Cada par de duas folgas seguidas entra no objetivo, inclusive sábado com domingo.
     duas_seguidas = []
@@ -2093,7 +2051,7 @@ def gerar_escala_mensal(
             )
         raise ValueError(
             f"Inviável matematicamente para {rotulo_equipe}. "
-            f"Com {qtd_balconistas} pessoas, a cobertura, a semana de sábado a sexta "
+            f"Com {qtd_balconistas} pessoas, a cobertura, a semana de segunda a domingo "
             "e as regras ligadas não fecham, nem com gente a mais."
             f"{complemento}"
         )
@@ -2266,7 +2224,7 @@ def diagnosticar_escala(
                 antes[_nome_chave(nome)] = recorte
 
     if regras["escala_5x2"] or folga_extra:
-        for semana in _semanas_de_sabado(ano, mes):
+        for semana in _semanas_do_mes(ano, mes):
             dias_semana = [dia for dia in semana if dia in no_mes]
             dias_antes = [dia for dia in semana if dia < primeiro]
             dias_depois = [dia for dia in semana if dia > datas[-1]]
@@ -2281,7 +2239,7 @@ def diagnosticar_escala(
                     if trabalhos != alvo:
                         erros.append(
                             f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}. "
-                            f"A semana de sábado a sexta pede {alvo}. "
+                            f"A semana de segunda a domingo pede {alvo}. "
                             "Dia de loja fechada conta como folga."
                         )
                 continue
@@ -2295,7 +2253,7 @@ def diagnosticar_escala(
                     if trabalhos != alvo:
                         erros.append(
                             f"{nome}: {trabalhos} turnos na semana {inicio}–{fim}, "
-                            f"contando o mês anterior. A semana de sábado a sexta pede {alvo}."
+                            f"contando o mês anterior. A semana de segunda a domingo pede {alvo}."
                         )
                 continue
             if dias_depois and not dias_antes:
@@ -2339,51 +2297,6 @@ def diagnosticar_escala(
                     erros.append(
                         f"{nome}: seis dias de trabalho seguidos, de {_data_curta(janela[0])} "
                         f"a {_data_curta(janela[-1])}, contando o mês anterior."
-                    )
-
-    if regras["max_folgas_7dias"]:
-        def _folga_na_linha(nome, linha, dia):
-            if dia < primeiro:
-                passado = antes.get(_nome_chave(nome))
-                if not passado or dia not in passado:
-                    return None
-                return _celula_folga(passado[dia])
-            return _celula_folga(linha[dia])
-
-        for nome, linha in grade_ok:
-            for indice in range(len(datas) - 6):
-                janela = datas[indice:indice + 7]
-                folgas = sum(1 for dia in janela if _celula_folga(linha[dia]))
-                trabalhos = 7 - folgas
-                if trabalhos > 5:
-                    erros.append(
-                        f"{nome}: {trabalhos} trabalhos de {_data_curta(janela[0])} a "
-                        f"{_data_curta(janela[-1])}. Em 7 dias corridos o máximo é 5."
-                    )
-                elif folgas > 3:
-                    erros.append(
-                        f"{nome}: {folgas} folgas de {_data_curta(janela[0])} a "
-                        f"{_data_curta(janela[-1])}. Em 7 dias corridos o máximo é 3."
-                    )
-            for deslocamento in range(1, 7):
-                inicio = primeiro - timedelta(days=deslocamento)
-                janela = [inicio + timedelta(days=passo) for passo in range(7)]
-                marcas = [_folga_na_linha(nome, linha, dia) for dia in janela]
-                if any(marca is None for marca in marcas):
-                    continue
-                folgas = sum(marcas)
-                trabalhos = 7 - folgas
-                if trabalhos > 5:
-                    erros.append(
-                        f"{nome}: {trabalhos} trabalhos de {_data_curta(janela[0])} a "
-                        f"{_data_curta(janela[-1])}, contando o mês anterior. "
-                        "Em 7 dias corridos o máximo é 5."
-                    )
-                elif folgas > 3:
-                    erros.append(
-                        f"{nome}: {folgas} folgas de {_data_curta(janela[0])} a "
-                        f"{_data_curta(janela[-1])}, contando o mês anterior. "
-                        "Em 7 dias corridos o máximo é 3."
                     )
 
     for dia in datas:

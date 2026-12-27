@@ -1,10 +1,17 @@
 from datetime import date
 from html import escape
+from pathlib import Path
 
 import pandas as pd
+import streamlit.components.v1 as components
 
 from feriados import feriados_no_mes
 from modelo import DIAS_SEMANA, quinto_dia_util
+
+_EDITOR = components.declare_component(
+    "grade_editavel",
+    path=str(Path(__file__).resolve().parent / "componentes" / "grade_editavel"),
+)
 
 
 AZUL = "#173989"
@@ -86,6 +93,66 @@ def linha_trabalhando(df_mes):
             continue
         linha[coluna] = sum(1 for valor in df_mes[coluna] if _eh_trabalho(valor))
     return pd.DataFrame([linha])
+
+
+def editor_colorido(df_mes, ano, mes, colunas, nome_coluna, key, chave_local, salvar_desabilitado=False):
+    # A edição fica no navegador. O Python só recebe a grade quando um botão pede.
+    quinto = quinto_dia_util(ano, mes)
+    feriados = dict(feriados_no_mes(ano, mes))
+    por_coluna = {item["coluna"]: item for item in colunas}
+    cabecalhos = []
+    for coluna in df_mes.columns:
+        if coluna in ("Balconista", "Excluir"):
+            continue
+        dia = date(ano, mes, int(coluna))
+        fundo, texto, titulo = _cor_dia(dia, quinto, feriados)
+        spec = por_coluna[str(coluna)]
+        cabecalhos.append({
+            "coluna": str(coluna),
+            "sigla": SIGLA_DIA[dia.weekday()],
+            "numero": str(coluna),
+            "titulo": titulo,
+            "ajuda": spec.get("ajuda") or titulo,
+            "fundo": fundo,
+            "texto": texto,
+            "opcoes": list(spec["opcoes"]),
+            "desabilitada": bool(spec.get("desabilitada")),
+        })
+    linhas = []
+    for _, serie in df_mes.iterrows():
+        nome = str(serie["Balconista"])
+        linhas.append({
+            "nome": nome,
+            "lacuna": nome.strip().lower().startswith("lacuna"),
+            "excluir": bool(serie["Excluir"]) if "Excluir" in df_mes.columns else False,
+            "dias": {
+                str(coluna): str(serie[coluna]).strip()
+                for coluna in df_mes.columns
+                if coluna not in ("Balconista", "Excluir")
+            },
+        })
+    return _EDITOR(
+        nome_coluna=nome_coluna,
+        colunas=cabecalhos,
+        linhas=linhas,
+        chave_local=chave_local,
+        salvar_desabilitado=bool(salvar_desabilitado),
+        default=None,
+        key=key,
+    )
+
+
+def grade_do_editor(valor, base):
+    if not valor or "linhas" not in valor or len(valor["linhas"]) != len(base):
+        return base
+    saida = base.copy().reset_index(drop=True)
+    for indice, linha in enumerate(valor["linhas"]):
+        if "Excluir" in saida.columns:
+            saida.at[indice, "Excluir"] = bool(linha.get("excluir"))
+        for coluna, celula in (linha.get("dias") or {}).items():
+            if coluna in saida.columns:
+                saida.at[indice, coluna] = str(celula).strip()
+    return saida
 
 
 def tabela_mensal(df_mes, ano, mes):

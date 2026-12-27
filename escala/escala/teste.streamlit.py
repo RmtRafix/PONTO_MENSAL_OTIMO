@@ -233,7 +233,7 @@ paginas = [
         icon=":material/inventory_2:",
         help=(
             "Escalas já gravadas, com código, filial e competência. "
-            "Filtre e abra a grade de uma gravação."
+            "Filtre, abra a grade e edite a escala salva."
         ),
     ),
 ]

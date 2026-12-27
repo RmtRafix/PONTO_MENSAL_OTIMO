@@ -6,7 +6,7 @@ import streamlit as st
 from acesso import pode_filial
 from banco import obter_escala_vigente, salvar_escala
 from feriados import feriados_no_mes
-from grade import SIGLA_DIA, linha_trabalhando, tabela_mensal
+from grade import SIGLA_DIA, editor_colorido, grade_do_editor
 from modelo import (
     CARGOS,
     GENERO_MASCULINO,
@@ -1021,6 +1021,7 @@ caixa_grade = st.container()
 chave_gerada = f"escala_{cargo['id']}"
 gerada = st.session_state.get(chave_gerada)
 grade_tela = None
+acao_grade = None
 if gerada:
     with caixa_grade:
         foto = gerada["parametros"]
@@ -1048,39 +1049,49 @@ if gerada:
             foto_atual["jornada_min"],
             cargo.get("funcoes"),
         )
-        config_grade["Excluir"] = st.column_config.CheckboxColumn(
-            "Excluir",
-            help="Marque a pessoa ou a lacuna e use o botão para tirá-la antes de salvar.",
-            default=False,
-        )
-        editado = st.data_editor(
+        specs = []
+        for coluna in _colunas_dia(grade_editor):
+            item = config_grade[coluna]
+            specs.append({
+                "coluna": str(coluna),
+                "opcoes": list(item["type_config"]["options"]),
+                "ajuda": item.get("help") or "",
+                "desabilitada": bool(item.get("disabled")),
+            })
+        versao_grade = int(gerada.get("versao", 0))
+        chave_local = f"escala-grade-{cargo['id']}-{versao_grade}"
+        valor_editor = editor_colorido(
             grade_editor,
-            num_rows="fixed",
-            hide_index=True,
-            width="stretch",
-            key=f"grade_mensal_{cargo['id']}_{gerada.get('versao', 0)}",
-            column_config=config_grade,
+            foto["ano"],
+            foto["mes"],
+            specs,
+            cargo["pessoa"],
+            f"grade_mensal_{cargo['id']}_{versao_grade}",
+            chave_local,
+            salvar_desabilitado=bool(
+                gerada.get("codigo")
+                and gerada.get("nomes_salvos") == nomes
+                and not _diferente(foto, foto_atual)
+                and _turnos_iguais(gerada["grade"], gerada.get("grade_salva"))
+            ),
         )
-        excluir = st.button(
-            "Excluir marcados",
-            icon=":material/person_remove:",
-            key=f"excluir_mensal_{cargo['id']}",
-        )
-        estado_edicao = _aplicar_edicao(gerada, editado, excluir)
-        if excluir and estado_edicao == "tirou":
-            gerada["versao"] = int(gerada.get("versao", 0)) + 1
+        chave_pedido = f"grade_pedido_{cargo['id']}"
+        acao_grade = None
+        if valor_editor and valor_editor.get("pedido") != st.session_state.get(chave_pedido):
+            st.session_state[chave_pedido] = valor_editor.get("pedido")
+            editado = grade_do_editor(valor_editor, grade_editor)
+            acao_grade = valor_editor.get("acao")
+            estado_edicao = _aplicar_edicao(gerada, editado, acao_grade == "excluir")
+            if acao_grade == "excluir" and estado_edicao == "tirou":
+                gerada["versao"] = versao_grade + 1
+                st.session_state[chave_gerada] = gerada
+                st.rerun()
+            elif acao_grade == "excluir" and estado_edicao == "nada":
+                st.warning("Marque Excluir na pessoa ou na lacuna que sai da grade.")
+            elif acao_grade == "excluir" and estado_edicao == "todos":
+                st.warning("A grade precisa ficar com pelo menos uma linha.")
             st.session_state[chave_gerada] = gerada
-            st.rerun()
-        elif excluir and estado_edicao == "nada":
-            st.warning("Marque Excluir na pessoa ou na lacuna que sai da grade.")
-        elif excluir and estado_edicao == "todos":
-            st.warning("A grade precisa ficar com pelo menos uma linha.")
-        st.session_state[chave_gerada] = gerada
-        grade_tela = _com_nomes(gerada["grade"], nomes)
-        st.caption("Pessoas trabalhando em cada dia. Lacuna entra na conta.")
-        st.dataframe(linha_trabalhando(grade_tela), hide_index=True, width="stretch")
-        with st.expander("Grade colorida"):
-            st.html(tabela_mensal(grade_tela, foto["ano"], foto["mes"]))
+            grade_tela = _com_nomes(gerada["grade"], nomes)
 
 foto_tela = gerada["parametros"] if gerada else None
 ja_salva = bool(
@@ -1099,41 +1110,24 @@ if grade_tela is not None and foto_tela is not None:
     nome_xls = nome_arquivo(foto_tela, codigo_arquivo)
 
 with caixa_botoes:
-    botao_gerar, botao_validar, botao_salvar, botao_exportar = st.columns(4)
-    gerar = botao_gerar.button(
+    gerar = st.button(
         "Gerar",
         type="primary",
         icon=":material/play_arrow:",
         width="stretch",
         key=f"gerar_mensal_{cargo['id']}",
     )
-    validar = botao_validar.button(
-        "Validar",
-        type="primary",
-        icon=":material/rule:",
-        width="stretch",
-        key=f"validar_mensal_{cargo['id']}",
-        disabled=grade_tela is None,
-    )
-    salvar = botao_salvar.button(
-        "Salvar",
-        type="primary",
-        icon=":material/save:",
-        width="stretch",
-        key=f"salvar_mensal_{cargo['id']}",
-        disabled=grade_tela is None or ja_salva,
-    )
-    botao_exportar.download_button(
-        "Exportar",
-        data=arquivo or b"",
-        file_name=nome_xls,
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        type="primary",
-        icon=":material/download:",
-        width="stretch",
-        key=f"exportar_mensal_{cargo['id']}",
-        disabled=arquivo is None,
-    )
+    if acao_grade == "exportar" and arquivo is not None:
+        st.download_button(
+            "Baixar planilha",
+            data=arquivo,
+            file_name=nome_xls,
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            type="primary",
+            icon=":material/download:",
+            width="stretch",
+            key=f"exportar_mensal_{cargo['id']}_{gerada.get('versao', 0) if gerada else 0}",
+        )
 
 if gerar:
     if cargo["pico"] and not loja["dia_pico"]:
@@ -1189,7 +1183,7 @@ if gerar:
             except ValueError as erro:
                 st.error(f"**Falha na geração:** {erro}")
 
-if validar and gerada and grade_tela is not None:
+if acao_grade == "validar" and gerada and grade_tela is not None:
     foto = gerada["parametros"]
     st.session_state[f"diagnostico_{cargo['id']}"] = {
         "assinatura": _assinatura(gerada["grade"]),
@@ -1219,7 +1213,7 @@ if validar and gerada and grade_tela is not None:
         ),
     }
 
-if salvar and gerada and grade_tela is not None:
+if acao_grade == "salvar" and gerada and grade_tela is not None:
     foto = gerada["parametros"]
     if not pode_filial(foto["id_loja"]):
         st.error("Esta filial não está no acesso deste usuário.")
