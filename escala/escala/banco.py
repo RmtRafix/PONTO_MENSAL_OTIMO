@@ -160,16 +160,16 @@ def _criar_banco(credenciais, host, porta):
         raiz.dispose()
 
 
-def _nomes(conexao, banco, tabela, coluna):
+def _nomes(conexao, banco, tabela, coluna, nome_tabela="escalas"):
     linhas = conexao.execute(
         text(
             f"""
             SELECT {coluna} AS nome
             FROM information_schema.{tabela}
-            WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = 'escalas'
+            WHERE TABLE_SCHEMA = :banco AND TABLE_NAME = :nome_tabela
             """
         ),
-        {"banco": banco},
+        {"banco": banco, "nome_tabela": nome_tabela},
     ).all()
     return {linha.nome.lower() for linha in linhas}
 
@@ -307,6 +307,16 @@ def _garantir_schema(motor, banco):
                     """
                 )
             )
+        colunas_usuarios = _nomes(conexao, banco, "COLUMNS", "COLUMN_NAME", "usuarios")
+        if "tentativas_falhas" not in colunas_usuarios:
+            conexao.execute(
+                text(
+                    """
+                    ALTER TABLE usuarios
+                    ADD COLUMN tentativas_falhas INT NOT NULL DEFAULT 0
+                    """
+                )
+            )
         return _importar_sqlite(conexao)
 
 
@@ -380,20 +390,38 @@ def _opcional(valor):
 
 def _registros(df_mes):
     dias = sorted(
-        (coluna for coluna in df_mes.columns if coluna != "Balconista"),
+        (coluna for coluna in df_mes.columns if str(coluna).isdigit()),
         key=lambda coluna: int(coluna),
     )
-    ordem = ["Balconista", *dias]
+    ordem = ["Balconista"]
+    if "Funcao" in df_mes.columns:
+        ordem.append("Funcao")
+    ordem.extend(dias)
     return df_mes[ordem].to_dict(orient="records")
 
 
 def grade_de_json(texto):
     df_mes = pd.DataFrame(json.loads(texto))
     dias = sorted(
-        (coluna for coluna in df_mes.columns if coluna != "Balconista"),
+        (coluna for coluna in df_mes.columns if str(coluna).isdigit()),
         key=lambda coluna: int(coluna),
     )
-    return df_mes[["Balconista", *dias]]
+    colunas = ["Balconista"]
+    if "Funcao" in df_mes.columns:
+        colunas.append("Funcao")
+    return df_mes[[*colunas, *dias]]
+
+
+def funcoes_da_grade(grade):
+    if grade is None or "Funcao" not in getattr(grade, "columns", []):
+        return []
+    return [str(valor).strip() if valor is not None else "" for valor in grade["Funcao"]]
+
+
+def grade_sem_funcao(grade):
+    if grade is None or "Funcao" not in grade.columns:
+        return grade
+    return grade.drop(columns=["Funcao"])
 
 
 def _texto_data(valor):
@@ -416,7 +444,9 @@ def _registro(linha):
         if registro.get(coluna) is not None:
             registro[coluna] = int(registro[coluna])
     registro["criado_em"] = _texto_data(registro["criado_em"])
-    registro["grade"] = grade_de_json(_texto_grade(registro.pop("grade_json")))
+    grade = grade_de_json(_texto_grade(registro.pop("grade_json")))
+    registro["funcoes"] = funcoes_da_grade(grade)
+    registro["grade"] = grade_sem_funcao(grade)
     registro["cargo"] = registro.get("cargo") or "balconista"
     return registro
 
@@ -622,6 +652,8 @@ def _usuario_publico(linha):
     registro.pop("senha_hash", None)
     registro["id"] = int(registro["id"])
     registro["filial_acesso"] = _filiais_lista(registro["filial_acesso"])
+    if registro.get("tentativas_falhas") is not None:
+        registro["tentativas_falhas"] = int(registro["tentativas_falhas"])
     return registro
 
 
@@ -641,7 +673,7 @@ def listar_usuarios():
         linhas = conexao.execute(
             text(
                 """
-                SELECT id, email, nome_usuario, filial_acesso, tipo, status
+                SELECT id, email, nome_usuario, filial_acesso, tipo, status, tentativas_falhas
                 FROM usuarios
                 ORDER BY nome_usuario, email
                 """
@@ -655,7 +687,7 @@ def obter_usuario(usuario_id):
         linha = conexao.execute(
             text(
                 """
-                SELECT id, email, nome_usuario, filial_acesso, tipo, status
+                SELECT id, email, nome_usuario, filial_acesso, tipo, status, tentativas_falhas
                 FROM usuarios
                 WHERE id = :id
                 """
@@ -721,6 +753,8 @@ def atualizar_usuario(usuario_id, email, nome_usuario, filial_acesso, tipo, stat
     if senha:
         dados["senha_hash"] = _hash_senha(senha)
         sql += ", senha_hash = :senha_hash"
+    if status == "ATIVO":
+        sql += ", tentativas_falhas = 0"
     sql += " WHERE id = :id"
     try:
         with engine().begin() as conexao:
@@ -782,6 +816,9 @@ def trocar_propria_senha(usuario_id, senha_atual, senha_nova):
             raise ValueError("Esse usuário não está mais cadastrado.")
 
 
+LIMITE_TENTATIVAS = 3
+
+
 def autenticar(email, senha):
     informado = email or ""
     if (
@@ -794,21 +831,52 @@ def autenticar(email, senha):
         raise ValueError("Use o email todo em minúsculas, sem espaço.")
     if not senha:
         raise ValueError("Informe a senha.")
-    with engine().connect() as conexao:
+    with engine().begin() as conexao:
         linha = conexao.execute(
             text(
                 """
-                SELECT id, email, nome_usuario, filial_acesso, senha_hash, tipo, status
+                SELECT id, email, nome_usuario, filial_acesso, senha_hash, tipo, status,
+                       tentativas_falhas
                 FROM usuarios
                 WHERE email = :email
                 """
             ),
             {"email": informado},
         ).mappings().first()
-    if linha is None:
-        raise ValueError("Email ou senha não conferem.")
-    if not _senha_confere(linha["senha_hash"], senha):
-        raise ValueError("Email ou senha não conferem.")
-    if linha["status"] != "ATIVO":
-        raise ValueError("Este usuário está inativo.")
+        if linha is None:
+            raise ValueError("Email ou senha não conferem.")
+        if linha["status"] != "ATIVO":
+            raise ValueError("Este usuário está inativo. Peça ao ADMIN para reativar e trocar a senha.")
+        if not _senha_confere(linha["senha_hash"], senha):
+            tentativas = int(linha["tentativas_falhas"] or 0) + 1
+            if tentativas >= LIMITE_TENTATIVAS:
+                conexao.execute(
+                    text(
+                        """
+                        UPDATE usuarios
+                        SET tentativas_falhas = :tentativas, status = 'INATIVO'
+                        WHERE id = :id
+                        """
+                    ),
+                    {"tentativas": tentativas, "id": int(linha["id"])},
+                )
+                raise ValueError(
+                    "Este usuário foi bloqueado depois de 3 tentativas. "
+                    "Peça ao ADMIN para reativar e trocar a senha."
+                )
+            conexao.execute(
+                text(
+                    """
+                    UPDATE usuarios
+                    SET tentativas_falhas = :tentativas
+                    WHERE id = :id
+                    """
+                ),
+                {"tentativas": tentativas, "id": int(linha["id"])},
+            )
+            raise ValueError("Email ou senha não conferem.")
+        conexao.execute(
+            text("UPDATE usuarios SET tentativas_falhas = 0 WHERE id = :id"),
+            {"id": int(linha["id"])},
+        )
     return _usuario_publico(linha)

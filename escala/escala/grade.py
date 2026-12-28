@@ -89,20 +89,30 @@ def _th_dia(conteudo, fundo, texto, titulo, miudo):
 def linha_trabalhando(df_mes):
     linha = {"Balconista": "Trabalhando"}
     for coluna in df_mes.columns:
-        if coluna == "Balconista":
+        if not str(coluna).isdigit():
             continue
         linha[coluna] = sum(1 for valor in df_mes[coluna] if _eh_trabalho(valor))
     return pd.DataFrame([linha])
 
 
-def editor_colorido(df_mes, ano, mes, colunas, nome_coluna, key, chave_local, salvar_desabilitado=False):
+def editor_colorido(
+    df_mes,
+    ano,
+    mes,
+    colunas,
+    nome_coluna,
+    key,
+    chave_local,
+    salvar_desabilitado=False,
+    mostrar_validar=True,
+):
     # A edição fica no navegador. O Python só recebe a grade quando um botão pede.
     quinto = quinto_dia_util(ano, mes)
     feriados = dict(feriados_no_mes(ano, mes))
     por_coluna = {item["coluna"]: item for item in colunas}
     cabecalhos = []
     for coluna in df_mes.columns:
-        if coluna in ("Balconista", "Excluir"):
+        if coluna in ("Balconista", "Excluir", "Funcao"):
             continue
         dia = date(ano, mes, int(coluna))
         fundo, texto, titulo = _cor_dia(dia, quinto, feriados)
@@ -128,7 +138,7 @@ def editor_colorido(df_mes, ano, mes, colunas, nome_coluna, key, chave_local, sa
             "dias": {
                 str(coluna): str(serie[coluna]).strip()
                 for coluna in df_mes.columns
-                if coluna not in ("Balconista", "Excluir")
+                if coluna not in ("Balconista", "Excluir", "Funcao")
             },
         })
     return _EDITOR(
@@ -137,6 +147,7 @@ def editor_colorido(df_mes, ano, mes, colunas, nome_coluna, key, chave_local, sa
         linhas=linhas,
         chave_local=chave_local,
         salvar_desabilitado=bool(salvar_desabilitado),
+        mostrar_validar=bool(mostrar_validar),
         default=None,
         key=key,
     )
@@ -161,7 +172,7 @@ def tabela_mensal(df_mes, ano, mes):
     dias = []
     numeros = []
     for coluna in df_mes.columns:
-        if coluna == "Balconista":
+        if not str(coluna).isdigit():
             continue
         dia = date(ano, mes, int(coluna))
         fundo, texto, titulo = _cor_dia(dia, quinto, feriados)
@@ -181,7 +192,7 @@ def tabela_mensal(df_mes, ano, mes):
             f"{escape(nome)}</td>"
         ]
         for coluna in df_mes.columns:
-            if coluna == "Balconista":
+            if not str(coluna).isdigit():
                 continue
             valor = str(serie[coluna])
             fundo, texto, peso = _celula(valor)
@@ -198,7 +209,7 @@ def tabela_mensal(df_mes, ano, mes):
         f"border:1px solid {AZUL_ESCURO};font-weight:700;white-space:nowrap;'>Trabalhando</td>"
     ]
     for coluna in df_mes.columns:
-        if coluna == "Balconista":
+        if not str(coluna).isdigit():
             continue
         total = sum(1 for valor in df_mes[coluna] if _eh_trabalho(valor))
         totais.append(

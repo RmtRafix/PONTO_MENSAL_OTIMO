@@ -44,7 +44,7 @@ from modelo import (
     texto_presenca,
 )
 from painel import MESES, painel_loja
-from planilha import bytes_excel, nome_arquivo
+from planilha import baixar_agora, bytes_excel, nome_arquivo
 
 
 OPCOES_TRAVA = {
@@ -441,10 +441,45 @@ def _rotulo_lacuna(valor):
     return str(valor).strip().replace("_", " ")
 
 
+def _mudou_base(foto, atual):
+    return any(
+        foto.get(chave) != atual.get(chave)
+        for chave in ("id_loja", "classificacao", "ano", "mes", "cargo")
+    )
+
+
+def _funcoes_das_linhas(cargo, numeros, grade):
+    if not cargo.get("funcoes"):
+        return []
+    pessoas = []
+    for funcao in cargo["funcoes"]:
+        pessoas.extend([funcao["pessoa"]] * int(numeros["funcoes"][funcao["id"]]))
+    saida = []
+    indice = 0
+    for nome in grade["Balconista"]:
+        if _eh_linha_lacuna(nome):
+            saida.append("")
+            continue
+        saida.append(pessoas[indice] if indice < len(pessoas) else "")
+        indice += 1
+    return saida
+
+
+def _grade_para_salvar(grade, funcoes):
+    saida = grade.copy()
+    if not funcoes:
+        return saida
+    valores = list(funcoes)
+    if len(valores) < len(saida):
+        valores.extend([""] * (len(saida) - len(valores)))
+    saida.insert(1, "Funcao", valores[: len(saida)])
+    return saida
+
+
 def _com_nomes(grade, nomes):
     saida = grade.copy()
     for coluna in saida.columns:
-        if coluna == "Balconista":
+        if not str(coluna).isdigit():
             continue
         saida[coluna] = [_ausencia_na_tela(valor) for valor in saida[coluna]]
     reais = [valor for valor in saida["Balconista"] if not _eh_linha_lacuna(valor)]
@@ -463,7 +498,7 @@ def _com_nomes(grade, nomes):
 
 
 def _colunas_dia(grade):
-    return [coluna for coluna in grade.columns if coluna not in ("Balconista", "Excluir")]
+    return [coluna for coluna in grade.columns if str(coluna).isdigit()]
 
 
 def _aplicar_edicao(gerada, editado, excluir=False):
@@ -487,7 +522,12 @@ def _aplicar_edicao(gerada, editado, excluir=False):
     if all(marcados):
         gerada["grade"] = base
         return "todos"
-    gerada["grade"] = base.loc[[not item for item in marcados]].reset_index(drop=True)
+    manter = [not item for item in marcados]
+    gerada["grade"] = base.loc[manter].reset_index(drop=True)
+    if gerada.get("funcoes"):
+        gerada["funcoes"] = [
+            funcao for funcao, fica in zip(gerada["funcoes"], manter) if fica
+        ]
     gerada["codigo"] = None
     gerada["grade_salva"] = None
     gerada["nomes_salvos"] = None
@@ -590,8 +630,16 @@ def _coluna_funcoes(dia, quinto, feriados, classificacao, regras, funcoes):
     linhas = []
     if dia.weekday() >= 5:
         linhas.append("Esta equipe trabalha só de segunda a sexta. A geração deixa DSR.")
-    else:
-        linhas.append("Trabalho de segunda a sexta.")
+        opcoes.extend([DSR, FERIAS, FOLGA_BANCO])
+        if dia in feriados:
+            linhas.append(feriados[dia])
+        return st.column_config.SelectboxColumn(
+            _rotulo_coluna(dia, quinto, feriados),
+            options=opcoes,
+            required=True,
+            help=" · ".join(linhas),
+        )
+    linhas.append("Trabalho de segunda a sexta.")
     for horas, pessoas, detalhe in blocos:
         if detalhe["horario"] is None:
             continue
@@ -1020,6 +1068,11 @@ caixa_botoes = st.container()
 caixa_grade = st.container()
 chave_gerada = f"escala_{cargo['id']}"
 gerada = st.session_state.get(chave_gerada)
+if gerada and _mudou_base(gerada["parametros"], foto_atual):
+    st.session_state.pop(chave_gerada, None)
+    st.session_state.pop(f"diagnostico_{cargo['id']}", None)
+    gerada = None
+    st.info("A filial ou a competência mudou. Gere a escala de novo.")
 grade_tela = None
 acao_grade = None
 if gerada:
@@ -1118,6 +1171,7 @@ with caixa_botoes:
         key=f"gerar_mensal_{cargo['id']}",
     )
     if acao_grade == "exportar" and arquivo is not None:
+        baixar_agora(arquivo, nome_xls)
         st.download_button(
             "Baixar planilha",
             data=arquivo,
@@ -1173,6 +1227,7 @@ if gerar:
                     "parametros": foto_atual,
                     "regras": dict(regras),
                     "grade": df_mes,
+                    "funcoes": _funcoes_das_linhas(cargo, numeros, df_mes),
                     "codigo": None,
                     "nomes_salvos": None,
                     "grade_salva": None,
@@ -1245,7 +1300,10 @@ if acao_grade == "salvar" and gerada and grade_tela is not None:
             jornadas_pessoas=foto.get("jornadas_pessoas"),
         ),
     }
-    codigo, substituiu = salvar_escala(foto, grade_tela)
+    codigo, substituiu = salvar_escala(
+        foto,
+        _grade_para_salvar(grade_tela, gerada.get("funcoes") or []),
+    )
     gerada["codigo"] = codigo
     gerada["substituiu"] = substituiu
     gerada["nomes_salvos"] = list(nomes)

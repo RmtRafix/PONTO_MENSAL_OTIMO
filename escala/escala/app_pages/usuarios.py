@@ -44,6 +44,7 @@ if usuarios:
                 "Email": usuario["email"],
                 "Tipo": usuario["tipo"],
                 "Status": usuario["status"],
+                "Tentativas": usuario.get("tentativas_falhas", 0),
                 "Filiais": _filiais_texto(usuario["filial_acesso"]),
             }
             for usuario in usuarios

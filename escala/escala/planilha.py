@@ -55,10 +55,27 @@ def _borda():
 def _colunas_dia(grade):
     colunas = []
     for coluna in grade.columns:
-        if coluna in ("Balconista", "Excluir"):
-            continue
-        colunas.append(coluna)
+        if str(coluna).isdigit():
+            colunas.append(coluna)
     return colunas
+
+
+def baixar_agora(dados, arquivo):
+    import base64
+
+    import streamlit.components.v1 as components
+
+    b64 = base64.b64encode(dados).decode("ascii")
+    nome = str(arquivo).replace('"', "")
+    components.html(
+        "<!DOCTYPE html><html><body>"
+        f'<a id="baixar" download="{nome}" '
+        "href=\"data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,"
+        f'{b64}"></a>'
+        "<script>document.getElementById('baixar').click();</script>"
+        "</body></html>",
+        height=0,
+    )
 
 
 def _pintar(celula, fundo, tinta, negrito=False, tamanho=11, centro=True):

@@ -152,7 +152,11 @@ st.markdown(
 
 def _limpar_escala_da_sessao():
     for chave in list(st.session_state):
-        if chave.startswith("escala_") or chave.startswith("diagnostico_"):
+        if (
+            chave.startswith("escala_")
+            or chave.startswith("diagnostico_")
+            or chave.startswith("hist_")
+        ):
             del st.session_state[chave]
 
 

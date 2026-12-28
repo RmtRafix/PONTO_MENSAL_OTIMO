@@ -1080,7 +1080,7 @@ def continuidade_por_nome(grade, ano, mes, nomes):
     for _, serie in grade.iterrows():
         dias = {}
         for coluna in grade.columns:
-            if coluna == "Balconista":
+            if not str(coluna).isdigit():
                 continue
             dias[date(int(ano), int(mes), int(coluna))] = str(serie[coluna]).strip()
         disponiveis.append((_nome_chave(serie["Balconista"]), dias))

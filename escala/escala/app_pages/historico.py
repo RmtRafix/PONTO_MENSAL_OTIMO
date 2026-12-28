@@ -14,18 +14,18 @@ from modelo import (
     FOLGA_BANCO,
     ROTULO_FEMININO,
     ROTULO_MASCULINO,
+    _ausencia_na_tela,
     cargo_por_id,
     codigo_genero,
     continuidade_por_nome,
     detalhe_do_dia,
-    diagnosticar_escala,
     jornada_do_cargo,
     mes_anterior,
     minutos_da_jornada,
     regras_aplicaveis,
 )
 from painel import ID_LOJA_CLASS, MESES, painel_loja
-from planilha import bytes_excel, nome_arquivo
+from planilha import baixar_agora, bytes_excel, nome_arquivo
 
 
 def _data_legivel(texto):
@@ -54,6 +54,14 @@ def _cargo_do_registro(registro):
         return cargo_por_id("balconista")
 
 
+def _jornada_da_funcao(nome_funcao, cargo):
+    texto = str(nome_funcao or "").strip().casefold()
+    for funcao in cargo.get("funcoes") or ():
+        if texto == funcao["pessoa"].casefold():
+            return minutos_da_jornada(funcao["horas_trabalho"])
+    return None
+
+
 def _jornada_da_linha(nome, cargo):
     if cargo.get("funcoes"):
         texto = str(nome).strip().casefold()
@@ -64,14 +72,41 @@ def _jornada_da_linha(nome, cargo):
     return jornada_do_cargo(cargo)
 
 
-def _jornadas_da_grade(grade, cargo):
+def _jornadas_da_grade(grade, cargo, funcoes=None):
     if not cargo.get("funcoes"):
         return None
-    return tuple(
-        _jornada_da_linha(nome, cargo)
-        for nome in grade["Balconista"]
-        if not _eh_lacuna(nome)
-    )
+    funcoes = list(funcoes or [])
+    tem_funcao = any(str(item).strip() for item in funcoes)
+    saida = []
+    indice = 0
+    for nome in grade["Balconista"]:
+        funcao = funcoes[indice] if indice < len(funcoes) else ""
+        indice += 1
+        if _eh_lacuna(nome):
+            continue
+        jornada = _jornada_da_funcao(funcao, cargo) if tem_funcao else None
+        saida.append(jornada if jornada is not None else _jornada_da_linha(nome, cargo))
+    return tuple(saida)
+
+
+def _grade_na_tela(grade):
+    saida = grade.copy()
+    for coluna in saida.columns:
+        if not str(coluna).isdigit():
+            continue
+        saida[coluna] = [_ausencia_na_tela(valor) for valor in saida[coluna]]
+    return saida
+
+
+def _grade_para_salvar(grade, funcoes):
+    saida = grade.copy()
+    if not funcoes:
+        return saida
+    valores = list(funcoes)
+    if len(valores) < len(saida):
+        valores.extend([""] * (len(saida) - len(valores)))
+    saida.insert(1, "Funcao", valores[: len(saida)])
+    return saida
 
 
 def _specs_edicao(grade, registro, cargo):
@@ -215,7 +250,7 @@ def _aplicar_edicao(grade, editado, excluir=False):
     if "Balconista" in editado.columns:
         base["Balconista"] = [str(valor).strip() for valor in editado["Balconista"]]
     for coluna in base.columns:
-        if coluna in ("Balconista", "Excluir") or coluna not in editado.columns:
+        if not str(coluna).isdigit() or coluna not in editado.columns:
             continue
         base[coluna] = [str(valor).strip() for valor in editado[coluna]]
     if not excluir or "Excluir" not in editado.columns:
@@ -226,34 +261,6 @@ def _aplicar_edicao(grade, editado, excluir=False):
     if all(marcados):
         return base, "todos"
     return base.loc[[not item for item in marcados]].reset_index(drop=True), "tirou"
-
-
-def _diagnosticar(registro, cargo, grade, generos):
-    foto = _foto_do_registro(registro, cargo, grade)
-    regras = regras_aplicaveis(cargo)
-    return diagnosticar_escala(
-        grade,
-        registro["classificacao"],
-        foto["min_simultaneos"],
-        foto["min_simultaneos_domingo"],
-        foto["dia_pico"],
-        foto["turno_pico"],
-        foto["ano"],
-        foto["mes"],
-        "mensal",
-        regras,
-        foto.get("min_fechamento"),
-        foto.get("min_fechamento_domingo"),
-        foto.get("simultaneos", 0),
-        foto.get("simultaneos_domingo"),
-        jornada_min=foto["jornada_min"],
-        qtd_domingo=foto.get("qtd_domingo"),
-        auditar_fechamento=bool(cargo.get("fechamento")),
-        continuidade=_continuidade(registro, grade),
-        generos=generos,
-        so_dias_uteis=bool(cargo.get("so_dias_uteis")),
-        jornadas_pessoas=_jornadas_da_grade(grade, cargo),
-    )
 
 
 parametros = painel_loja(mensal=True, equipe=False, mostrar_regras=False)
@@ -370,6 +377,10 @@ if registro is None:
 if not pode_filial(registro["id_loja"]):
     st.error("Esta filial não está no acesso deste usuário.")
     st.stop()
+registro["grade"] = _grade_na_tela(registro["grade"])
+if "hist_funcoes" not in st.session_state or st.session_state.get("hist_funcoes_codigo") != registro["codigo"]:
+    st.session_state["hist_funcoes"] = list(registro.get("funcoes") or [])
+    st.session_state["hist_funcoes_codigo"] = registro["codigo"]
 
 st.subheader(registro["codigo"])
 resumo_loja, resumo_comp, resumo_equipe, resumo_pico = st.columns(4)
@@ -398,7 +409,7 @@ if not editando:
         st.session_state["hist_editando"] = registro["codigo"]
         st.session_state["hist_grade"] = registro["grade"].copy()
         st.session_state["hist_versao"] = int(st.session_state.get("hist_versao", 0)) + 1
-        st.session_state.pop("hist_diagnostico", None)
+        st.session_state["hist_funcoes"] = list(registro.get("funcoes") or [])
         st.rerun()
     coluna_exportar.download_button(
         "Exportar",
@@ -412,14 +423,13 @@ if not editando:
     st.stop()
 
 st.caption(
-    "A grade abaixo é a escala salva. Validar, Salvar, Exportar e Excluir marcados "
+    "A grade abaixo é a escala salva. Salvar, Exportar e Excluir marcados "
     "ficam na própria grade. Salvar substitui só a escala vigente desta filial, cargo e mês. "
     "As outras gravações do histórico continuam."
 )
 if coluna_editar.button("Cancelar edição", key="cancelar_edicao_historico"):
     st.session_state.pop("hist_editando", None)
     st.session_state.pop("hist_grade", None)
-    st.session_state.pop("hist_diagnostico", None)
     st.rerun()
 
 grade_edicao = st.session_state.get("hist_grade")
@@ -427,7 +437,7 @@ if grade_edicao is None:
     grade_edicao = registro["grade"].copy()
     st.session_state["hist_grade"] = grade_edicao
 
-st.caption("O gênero não fica gravado na escala. Marque Feminino antes de validar, para a regra de domingo entrar.")
+st.caption("O gênero não fica gravado na escala.")
 generos = _generos_da_grade(grade_edicao, f"hist_generos_{registro['codigo']}")
 
 grade_editor = grade_edicao.copy()
@@ -441,6 +451,7 @@ valor_editor = editor_colorido(
     cargo["pessoa"],
     f"grade_historico_{registro['codigo']}_{versao_grade}",
     f"escala-historico-{registro['codigo']}-{versao_grade}",
+    mostrar_validar=False,
 )
 acao = None
 if valor_editor and valor_editor.get("pedido") != st.session_state.get("hist_pedido"):
@@ -451,6 +462,12 @@ if valor_editor and valor_editor.get("pedido") != st.session_state.get("hist_ped
     st.session_state["hist_grade"] = grade_nova
     grade_edicao = grade_nova
     if acao == "excluir" and estado == "tirou":
+        marcados = [bool(valor) for valor in editado["Excluir"]]
+        funcoes = list(st.session_state.get("hist_funcoes") or [])
+        if funcoes and len(funcoes) == len(marcados):
+            st.session_state["hist_funcoes"] = [
+                funcao for funcao, marcado in zip(funcoes, marcados) if not marcado
+            ]
         st.session_state["hist_versao"] = versao_grade + 1
         st.rerun()
     elif acao == "excluir" and estado == "nada":
@@ -460,32 +477,32 @@ if valor_editor and valor_editor.get("pedido") != st.session_state.get("hist_ped
 
 foto_registro = _foto_do_registro(registro, cargo, grade_edicao)
 if acao == "exportar":
+    arquivo = bytes_excel(grade_edicao, foto_registro, registro["codigo"])
+    nome_xls = nome_arquivo(foto_registro, registro["codigo"])
+    baixar_agora(arquivo, nome_xls)
     st.download_button(
         "Baixar planilha",
-        data=bytes_excel(grade_edicao, foto_registro, registro["codigo"]),
-        file_name=nome_arquivo(foto_registro, registro["codigo"]),
+        data=arquivo,
+        file_name=nome_xls,
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         type="primary",
         icon=":material/download:",
         key=f"exportar_historico_edicao_{versao_grade}",
     )
 
-if acao == "validar":
-    st.session_state["hist_diagnostico"] = _diagnosticar(registro, cargo, grade_edicao, generos)
-
 if acao == "salvar":
     if not pode_filial(registro["id_loja"]):
         st.error("Esta filial não está no acesso deste usuário.")
         st.stop()
-    st.session_state["hist_diagnostico"] = _diagnosticar(registro, cargo, grade_edicao, generos)
-    codigo_novo, substituiu = salvar_escala(foto_registro, grade_edicao)
+    codigo_novo, substituiu = salvar_escala(
+        foto_registro,
+        _grade_para_salvar(grade_edicao, st.session_state.get("hist_funcoes") or []),
+    )
     st.session_state["hist_abrir"] = codigo_novo
     st.session_state["hist_limpar_codigo"] = True
     st.session_state.pop("hist_editando", None)
     st.session_state.pop("hist_grade", None)
+    st.session_state.pop("hist_funcoes", None)
+    st.session_state.pop("hist_funcoes_codigo", None)
     st.session_state["hist_salvo"] = (codigo_novo, substituiu)
     st.rerun()
-
-diagnostico = st.session_state.get("hist_diagnostico")
-if diagnostico:
-    _mostrar_diagnostico(diagnostico)

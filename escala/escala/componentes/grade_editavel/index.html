@@ -134,7 +134,10 @@
       const acoes = document.createElement("div");
       acoes.className = "acoes";
       let botaoSalvar = null;
-      [["validar", "Validar"], ["salvar", "Salvar"], ["exportar", "Exportar"]].forEach(([acao, rotulo]) => {
+      const botoes = [];
+      if (args.mostrar_validar !== false) botoes.push(["validar", "Validar"]);
+      botoes.push(["salvar", "Salvar"], ["exportar", "Exportar"]);
+      botoes.forEach(([acao, rotulo]) => {
         const botao = document.createElement("button");
         botao.type = "button";
         botao.textContent = rotulo;
