@@ -831,6 +831,8 @@ def autenticar(email, senha):
         raise ValueError("Use o email todo em minúsculas, sem espaço.")
     if not senha:
         raise ValueError("Informe a senha.")
+    erro = None
+    publico = None
     with engine().begin() as conexao:
         linha = conexao.execute(
             text(
@@ -844,10 +846,10 @@ def autenticar(email, senha):
             {"email": informado},
         ).mappings().first()
         if linha is None:
-            raise ValueError("Email ou senha não conferem.")
-        if linha["status"] != "ATIVO":
-            raise ValueError("Este usuário está inativo. Peça ao ADMIN para reativar e trocar a senha.")
-        if not _senha_confere(linha["senha_hash"], senha):
+            erro = "Email ou senha não conferem."
+        elif linha["status"] != "ATIVO":
+            erro = "Este usuário está inativo. Peça ao ADMIN para reativar e trocar a senha."
+        elif not _senha_confere(linha["senha_hash"], senha):
             tentativas = int(linha["tentativas_falhas"] or 0) + 1
             if tentativas >= LIMITE_TENTATIVAS:
                 conexao.execute(
@@ -860,23 +862,28 @@ def autenticar(email, senha):
                     ),
                     {"tentativas": tentativas, "id": int(linha["id"])},
                 )
-                raise ValueError(
+                erro = (
                     "Este usuário foi bloqueado depois de 3 tentativas. "
                     "Peça ao ADMIN para reativar e trocar a senha."
                 )
+            else:
+                conexao.execute(
+                    text(
+                        """
+                        UPDATE usuarios
+                        SET tentativas_falhas = :tentativas
+                        WHERE id = :id
+                        """
+                    ),
+                    {"tentativas": tentativas, "id": int(linha["id"])},
+                )
+                erro = "Email ou senha não conferem."
+        else:
             conexao.execute(
-                text(
-                    """
-                    UPDATE usuarios
-                    SET tentativas_falhas = :tentativas
-                    WHERE id = :id
-                    """
-                ),
-                {"tentativas": tentativas, "id": int(linha["id"])},
+                text("UPDATE usuarios SET tentativas_falhas = 0 WHERE id = :id"),
+                {"id": int(linha["id"])},
             )
-            raise ValueError("Email ou senha não conferem.")
-        conexao.execute(
-            text("UPDATE usuarios SET tentativas_falhas = 0 WHERE id = :id"),
-            {"id": int(linha["id"])},
-        )
-    return _usuario_publico(linha)
+            publico = _usuario_publico(linha)
+    if erro:
+        raise ValueError(erro)
+    return publico
